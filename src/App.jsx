@@ -1230,21 +1230,20 @@ function App() {
 
         {editingMissionId && (
           <div className="modal-overlay" onClick={() => setEditingMissionId(null)}>
-            <div className={`modal-content modal-mission-calc ${editingMissionId !== 'new' ? 'is-locked' : ''}`} onClick={e => e.stopPropagation()}>
-              <h3>{editingMissionId === 'new' ? 'Nueva Misión' : 'Misión Guardada (Lectura)'}</h3>
+            <div className={`modal-content modal-mission-calc`} onClick={e => e.stopPropagation()}>
+              <h3>{editingMissionId === 'new' ? 'Nueva Misión' : 'Misión Guardada'}</h3>
 
               <div className="mission-calc-layout">
                 <div className="calc-main-form">
                   <div className="form-row">
                     <input type="text" placeholder="Núm" value={editingMission?.number || ''}
-                      disabled={editingMissionId !== 'new'}
+                      
                       autoComplete="off"
                       onChange={e => {
                         const val = e.target.value.replace(/[^0-9,./+-]/g, '');
                         editingMissionId === 'new' ? setNewMission({ ...newMission, number: val }) : updateMission(editingMissionId, { number: val });
                       }} />
                     <input type="text" placeholder="Nombre" className="flex-1" value={editingMission?.name || ''}
-                      disabled={editingMissionId !== 'new'}
                       autoComplete="off"
                       onChange={e => editingMissionId === 'new' ? setNewMission({ ...newMission, name: e.target.value }) : updateMission(editingMissionId, { name: e.target.value })} />
                     <input type="date" value={editingMission?.date || ''}
@@ -1517,7 +1516,6 @@ function App() {
                   <textarea
                     placeholder="Detalles de la misión..."
                     className="mission-details-area"
-                    disabled={editingMissionId !== 'new'}
                     value={editingMission?.details || ''}
                     onChange={e => editingMissionId === 'new' ? setNewMission({ ...newMission, details: e.target.value }) : updateMission(editingMissionId, { details: e.target.value })}
                   />
