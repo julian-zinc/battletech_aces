@@ -359,6 +359,29 @@ main {
 
 .mech-card-view.mantenimiento {
   padding: 1rem 1.25rem;
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.mech-bg-image {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 20%;
+  pointer-events: none;
+  user-select: none;
+  z-index: 0;
+  filter: grayscale(100%) brightness(1.05) contrast(1.15);
+  mix-blend-mode: multiply;
+  opacity: 0.15;
+}
+
+.mech-card-view.mantenimiento .mech-header {
+  position: relative;
+  z-index: 1;
 }
 
 .mech-card-view.iniciativa:active,
@@ -1016,7 +1039,7 @@ main {
 .campaign-detail-view {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  grid-template-areas: 
+  grid-template-areas:
     "header header header"
     "missions mechs pilots"
     "missions mechs keywords";
@@ -1028,11 +1051,25 @@ main {
   min-height: calc(100vh - 150px);
 }
 
-.campaign-detail-header { grid-area: header; }
-.mission-block { grid-area: missions; }
-.mech-block { grid-area: mechs; }
-.pilot-block { grid-area: pilots; }
-.keyword-block { grid-area: keywords; }
+.campaign-detail-header {
+  grid-area: header;
+}
+
+.mission-block {
+  grid-area: missions;
+}
+
+.mech-block {
+  grid-area: mechs;
+}
+
+.pilot-block {
+  grid-area: pilots;
+}
+
+.keyword-block {
+  grid-area: keywords;
+}
 
 @media (max-width: 1024px) {
   .campaign-detail-view {
@@ -1106,7 +1143,10 @@ main {
   color: #000;
 }
 
-.mission-list, .mech-campaign-list, .pilot-list, .memorial-list {
+.mission-list,
+.mech-campaign-list,
+.pilot-list,
+.memorial-list {
   flex: 1;
   overflow-y: auto;
   display: flex;
@@ -1116,16 +1156,16 @@ main {
 }
 
 /* Custom Scrollbar for lists */
-.mission-list::-webkit-scrollbar, 
-.mech-campaign-list::-webkit-scrollbar, 
-.pilot-list::-webkit-scrollbar, 
+.mission-list::-webkit-scrollbar,
+.mech-campaign-list::-webkit-scrollbar,
+.pilot-list::-webkit-scrollbar,
 .memorial-list::-webkit-scrollbar {
   width: 4px;
 }
 
-.mission-list::-webkit-scrollbar-thumb, 
-.mech-campaign-list::-webkit-scrollbar-thumb, 
-.pilot-list::-webkit-scrollbar-thumb, 
+.mission-list::-webkit-scrollbar-thumb,
+.mech-campaign-list::-webkit-scrollbar-thumb,
+.pilot-list::-webkit-scrollbar-thumb,
 .memorial-list::-webkit-scrollbar-thumb {
   background: rgba(245, 158, 11, 0.3);
   border-radius: 10px;
@@ -1186,8 +1226,15 @@ main {
   color: var(--text-muted);
 }
 
-.victory { color: #10b981; font-weight: bold; }
-.defeat { color: #ef4444; font-weight: bold; }
+.victory {
+  color: #10b981;
+  font-weight: bold;
+}
+
+.defeat {
+  color: #ef4444;
+  font-weight: bold;
+}
 
 /* Mech Campaign Card */
 .mech-campaign-card {
@@ -1326,7 +1373,9 @@ main {
   gap: 1rem;
 }
 
-.form-grid input, .form-grid textarea, .form-grid select {
+.form-grid input,
+.form-grid textarea,
+.form-grid select {
   background: rgba(255, 255, 255, 0.05);
   border: 1px solid var(--glass-border);
   padding: 0.85rem;
@@ -1427,8 +1476,13 @@ main {
   font-size: 0.85rem;
 }
 
-.add-mech-campaign input[type="text"] { flex: 1; }
-.add-mech-campaign input[type="number"] { width: 65px; }
+.add-mech-campaign input[type="text"] {
+  flex: 1;
+}
+
+.add-mech-campaign input[type="number"] {
+  width: 65px;
+}
 
 /* Campaign Header */
 .campaign-detail-header {
@@ -1511,7 +1565,9 @@ main {
   gap: 1rem;
 }
 
-.flex-1 { flex: 1; }
+.flex-1 {
+  flex: 1;
+}
 
 .modal-pilot {
   max-width: 400px !important;
@@ -2044,7 +2100,9 @@ input[type=number] {
 }
 
 @media (max-width: 800px) {
-  .calc-sections, .pilots-distribution-grid {
+
+  .calc-sections,
+  .pilots-distribution-grid {
     grid-template-columns: 1fr;
     gap: 1rem;
   }
@@ -2073,8 +2131,15 @@ input[type=number] {
 }
 
 @keyframes dropdownFadeIn {
-  from { opacity: 0; transform: translateY(-10px); }
-  to { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .dropdown-item {

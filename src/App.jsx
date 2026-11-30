@@ -1967,7 +1967,11 @@ function App() {
                   </div>
                 ) : (
                   <div className={`mechs-grid ${currentPhase}`}>
-                    {visibleMechs.map((mech, index) => (
+                    {visibleMechs.map((mech, index) => {
+                      const mechImg = currentPhase === 'mantenimiento'
+                        ? mechsDB.find(m => m.name === (mech.baseName || mech.name))?.imagelink
+                        : null;
+                      return (
                       <div
                         key={mech.id}
                         className={`mech-card-view ${currentPhase}`}
@@ -1976,6 +1980,14 @@ function App() {
                         onDragOver={(e) => onDragOver(e, index)}
                         onDrop={(e) => onDrop(e, index)}
                       >
+                        {currentPhase === 'mantenimiento' && mechImg && (
+                          <img
+                            src={mechImg}
+                            alt=""
+                            aria-hidden="true"
+                            className="mech-bg-image"
+                          />
+                        )}
                         <div className="mech-header">
                           {currentPhase === 'iniciativa' && (
                             <div className="reorder-btns">
@@ -1987,24 +1999,19 @@ function App() {
                               </button>
                             </div>
                           )}
-                          <div className={`card-display-${currentPhase}`}>
-                            {currentPhase === 'mantenimiento' ? (
-                              <img
-                                src={mechsDB.find(m => m.name === mech.name)?.imagelink || 'https://via.placeholder.com/250x350?text=No+Image'}
-                                alt="Mech Image"
-                                className="card-image"
-                                style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'top' }}
-                              />
-                            ) : mech.currentCard ? (
-                              <img
-                                src={mech.currentCard}
-                                alt="Mech Card"
-                                className="card-image"
-                              />
-                            ) : (
-                              <div className="no-card">Sin carta</div>
-                            )}
-                          </div>
+                          {currentPhase !== 'mantenimiento' && (
+                            <div className={`card-display-${currentPhase}`}>
+                              {mech.currentCard ? (
+                                <img
+                                  src={mech.currentCard}
+                                  alt="Mech Card"
+                                  className="card-image"
+                                />
+                              ) : (
+                                <div className="no-card">Sin carta</div>
+                              )}
+                            </div>
+                          )}
 
                           <div className="mech-info">
                             <h2><MechDisplayName mech={mech} /></h2>
@@ -2080,7 +2087,8 @@ function App() {
                           </div>
                         </div>
                       </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </div>
