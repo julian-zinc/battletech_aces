@@ -405,6 +405,13 @@ main {
   flex: 1;
 }
 
+.mech-title-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
 .mech-info h2 {
   font-size: 1.1rem;
   margin: 0;
@@ -420,10 +427,14 @@ main {
   display: flex;
   gap: 0.5rem;
   align-items: center;
+  flex-shrink: 0;
 }
 
+.edit-btn,
 .copy-btn,
-.remove-btn {
+.remove-btn,
+.save-name-btn,
+.cancel-name-btn {
   background: transparent;
   color: var(--text-muted);
   padding: 4px;
@@ -435,12 +446,38 @@ main {
   transition: color 0.2s;
 }
 
+.edit-btn:hover,
 .copy-btn:hover {
   color: var(--primary);
 }
 
-.remove-btn:hover {
+.save-name-btn:hover {
+  color: #22c55e;
+}
+
+.remove-btn:hover,
+.cancel-name-btn:hover {
   color: #ef4444;
+}
+
+.mech-name-edit-form {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex: 1;
+  min-width: 0;
+}
+
+.mech-name-edit-input {
+  flex: 1;
+  min-width: 0;
+  padding: 0.25rem 0.5rem;
+  font-size: 0.95rem;
+  font-weight: 700;
+  border-radius: 6px;
+  border: 1px solid var(--primary);
+  background: rgba(15, 23, 42, 0.9);
+  color: var(--text-main);
 }
 
 /* Card Displays & Cropping */
@@ -965,6 +1002,140 @@ main {
   font-size: 0.85rem !important;
   border-color: #ef4444 !important;
   box-shadow: 0 0 10px rgba(239, 68, 68, 0.35);
+}
+
+.stat-critical {
+  color: #f87171 !important;
+  font-weight: 900 !important;
+  font-size: 0.85rem !important;
+  border-color: #ef4444 !important;
+  background: rgba(239, 68, 68, 0.16) !important;
+  box-shadow: 0 0 10px rgba(239, 68, 68, 0.35);
+}
+
+.critical-warnings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.5rem;
+}
+
+.critical-warning-msg {
+  color: #f87171;
+  background: rgba(239, 68, 68, 0.15);
+  border: 1px solid rgba(239, 68, 68, 0.5);
+  border-radius: 6px;
+  padding: 0.2rem 0.55rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.critical-hits-section {
+  margin-top: 0.65rem;
+  padding-top: 0.55rem;
+  border-top: 1px solid var(--glass-border);
+  container-type: inline-size;
+}
+
+.critical-hits-title {
+  font-size: 0.7rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+  margin-bottom: 0.4rem;
+}
+
+.critical-hits-list {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.3rem;
+}
+
+@container (min-width: 380px) {
+  .critical-hits-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.critical-hit-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  padding: 0.25rem 0.45rem;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.25);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.critical-hit-row.has-crit {
+  background: rgba(239, 68, 68, 0.12);
+  border-color: rgba(239, 68, 68, 0.45);
+}
+
+.critical-hit-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-main);
+  white-space: nowrap;
+}
+
+.critical-hit-row.has-crit .critical-hit-label {
+  color: #fca5a5;
+}
+
+.critical-hit-boxes {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex-shrink: 0;
+}
+
+.critical-hit-boxes input[type="checkbox"] {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 15px;
+  height: 15px;
+  padding: 0;
+  margin: 0;
+  border-radius: 50%;
+  border: 1.5px solid rgba(148, 163, 184, 0.6);
+  background: rgba(15, 23, 42, 0.85);
+  cursor: pointer;
+  display: inline-grid;
+  place-content: center;
+  transition: all 0.15s ease;
+}
+
+.critical-hit-boxes input[type="checkbox"]:hover {
+  border-color: #f87171;
+}
+
+.critical-hit-boxes input[type="checkbox"]::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  transform: scale(0);
+  background: #ef4444;
+  transition: transform 0.15s ease;
+}
+
+.critical-hit-boxes input[type="checkbox"]:checked {
+  border-color: #ef4444;
+  background: rgba(239, 68, 68, 0.2);
+  box-shadow: 0 0 6px rgba(239, 68, 68, 0.4);
+}
+
+.critical-hit-boxes input[type="checkbox"]:checked::before {
+  transform: scale(1);
 }
 
 .inline-edit-group {

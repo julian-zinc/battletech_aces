@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Plus, Trash2, Cpu, RefreshCw, ChevronUp, ChevronDown, Play, Sword, Zap, User, Copy } from 'lucide-react';
+import { Plus, Trash2, Cpu, RefreshCw, ChevronUp, ChevronDown, Play, Sword, Zap, User, Copy, Pencil, Check, X } from 'lucide-react';
 import { db } from './firebase';
 import { doc, onSnapshot, setDoc } from 'firebase/firestore';
 import cardManifest from './cardManifest.json';
@@ -29,16 +29,39 @@ const DIFFICULTIES = {
   Legendary: 0.7
 };
 
-const MechDisplayName = ({ mech }) => {
-  if (!mech) return null;
+const CRITICAL_HIT_DEFS = [
+  { key: 'engine', label: 'Engine', emoji: '🔥', count: 1 },
+  { key: 'fireControl', label: 'Fire Control', emoji: '⚠️', count: 4 },
+  { key: 'mp', label: 'MP', emoji: '🦵', count: 4 },
+  { key: 'weapons', label: 'Weapons', emoji: '🔫', count: 4 }
+];
+
+const getMechRawDisplayName = (mech) => {
+  if (!mech) return '';
+  if (mech.customName) return mech.customName;
   const nameToUse = mech.baseName || mech.name;
   if (mech.variantIndex > 0) {
     const letter = String.fromCharCode(64 + mech.variantIndex);
-    return (
-      <>{nameToUse} <span className="mech-variant-letter">[{letter}]</span></>
-    );
+    return `${nameToUse} [${letter}]`;
   }
-  return <>{nameToUse}</>;
+  return nameToUse;
+};
+
+const MechDisplayName = ({ mech }) => {
+  if (!mech) return null;
+  const fullText = getMechRawDisplayName(mech);
+  const parts = fullText.split(/(\[[^\]]*\])/g);
+  return (
+    <>
+      {parts.map((part, i) =>
+        part.startsWith('[') && part.endsWith(']') && part.length >= 2 ? (
+          <span key={i} className="mech-variant-letter">{part}</span>
+        ) : (
+          <React.Fragment key={i}>{part}</React.Fragment>
+        )
+      )}
+    </>
+  );
 };
 
 const SearchableMechInput = ({ value, onChange, onSelect, placeholder, className }) => {
@@ -191,6 +214,8 @@ function App() {
   });
 
   const [deletionPrompt, setDeletionPrompt] = useState(null); // { type, id, name }
+  const [editingMechId, setEditingMechId] = useState(null);
+  const [editingMechName, setEditingMechName] = useState('');
 
   // Sync ACES IA state to localStorage
   useEffect(() => {
@@ -482,25 +507,58 @@ function App() {
     return calculateSingleTMM(moveStr);
   };
 
-  const calculateAdjustedMove = (moveStr, heat) => {
+  const calculateAdjustedMove = (moveStr, heat, mpHits = 0) => {
     if (!moveStr) return moveStr;
     const heatLevel = parseInt(heat) || 0;
-    if (heatLevel === 0) return moveStr;
+    const mpPenaltyCount = Math.max(0, parseInt(mpHits, 10) || 0);
+    if (heatLevel === 0 && mpPenaltyCount === 0) return moveStr;
 
-    const penalty = heatLevel * 2;
+    const heatPenalty = heatLevel * 2;
     const parts = moveStr.toString().split('/');
     const adjustedParts = parts.map(part => {
       const match = part.match(/^(\d+)(.*)$/);
       if (!match) return part;
-      const num = parseInt(match[1]);
+      let num = parseInt(match[1], 10);
       const suffix = match[2];
-      if (suffix.toLowerCase().includes('j')) {
-        return part; // No penalty for jump
+      for (let i = 0; i < mpPenaltyCount; i++) {
+        num = Math.ceil(num / 2);
       }
-      const newVal = Math.max(0, num - penalty);
-      return `${newVal}${suffix}`;
+      if (!suffix.toLowerCase().includes('j')) {
+        num = Math.max(0, num - heatPenalty);
+      }
+      return `${num}${suffix}`;
     });
     return adjustedParts.join('/');
+  };
+
+  const getCriticalHits = (mech) => {
+    const crits = mech?.criticalHits || {};
+    return CRITICAL_HIT_DEFS.reduce((acc, def) => {
+      const raw = Array.isArray(crits[def.key]) ? crits[def.key] : [];
+      acc[def.key] = Array.from({ length: def.count }, (_, idx) => Boolean(raw[idx]));
+      return acc;
+    }, {});
+  };
+
+  const getCriticalCounts = (mech) => {
+    const crits = getCriticalHits(mech);
+    return {
+      engine: crits.engine.filter(Boolean).length,
+      fireControl: crits.fireControl.filter(Boolean).length,
+      mp: crits.mp.filter(Boolean).length,
+      weapons: crits.weapons.filter(Boolean).length
+    };
+  };
+
+  const adjustDamageValue = (rawVal, weaponsHits) => {
+    const baseStr = (rawVal ?? '0').toString().trim();
+    if (weaponsHits <= 0) return baseStr || '0';
+    if (baseStr === '0*' || baseStr === '0' || baseStr === '-' || baseStr === '') {
+      return baseStr === '-' ? '-' : '0';
+    }
+    const parsed = parseInt(baseStr, 10);
+    if (Number.isNaN(parsed)) return baseStr;
+    return String(Math.max(0, parsed - weaponsHits));
   };
 
   const handleMoveChange = (val) => {
@@ -563,6 +621,12 @@ function App() {
       damage: { ...newDmg },
       armor: { current: maxArmor, max: maxArmor },
       structure: { current: maxStructure, max: maxStructure },
+      criticalHits: {
+        engine: [false],
+        fireControl: [false, false, false, false],
+        mp: [false, false, false, false],
+        weapons: [false, false, false, false]
+      },
       abilities: newAbilities,
       currentCard: null
     });
@@ -611,9 +675,30 @@ function App() {
       variantIndex,
       damage: { ...mechToCopy.damage },
       armor: { ...getMechVital(mechToCopy, 'armor') },
-      structure: { ...getMechVital(mechToCopy, 'structure') }
+      structure: { ...getMechVital(mechToCopy, 'structure') },
+      criticalHits: getCriticalHits(mechToCopy)
     });
     setMechs(updatedMechs);
+  };
+
+  const startEditMechName = (mech) => {
+    setEditingMechId(mech.id);
+    setEditingMechName(getMechRawDisplayName(mech));
+  };
+
+  const cancelEditMechName = () => {
+    setEditingMechId(null);
+    setEditingMechName('');
+  };
+
+  const saveMechName = (id) => {
+    const trimmed = editingMechName.trim();
+    if (!trimmed) {
+      cancelEditMechName();
+      return;
+    }
+    setMechs(mechs.map(m => (m.id === id ? { ...m, customName: trimmed } : m)));
+    cancelEditMechName();
   };
 
   const removeMech = (id, name) => {
@@ -682,29 +767,149 @@ function App() {
     );
   };
 
-  const updateMech = (id, field, value) => {
+  const toggleCriticalHit = (id, key, index) => {
     setMechs(mechs.map(m => {
-      if (m.id === id) {
-        const updated = { ...m, [field]: value };
-        if (field === 'move') {
-          updated.tmm = calculateTMM(value);
+      if (m.id !== id) return m;
+      const crits = getCriticalHits(m);
+      const updatedArr = [...crits[key]];
+      updatedArr[index] = !updatedArr[index];
+      return {
+        ...m,
+        criticalHits: {
+          ...crits,
+          [key]: updatedArr
         }
-        return updated;
-      }
-      return m;
+      };
     }));
   };
 
-  const updateMechDmg = (id, range, value) => {
-    setMechs(mechs.map(m => {
-      if (m.id === id) {
-        return {
-          ...m,
-          damage: { ...m.damage, [range]: value }
-        };
-      }
-      return m;
-    }));
+  const renderHeatBadge = (mech, showControls) => {
+    const counts = getCriticalCounts(mech);
+    const hasEngineCrit = counts.engine > 0;
+    const isHeatModified = (mech.heat || 0) > 0;
+    const badgeClass = hasEngineCrit
+      ? 'stat-critical'
+      : isHeatModified
+        ? 'stat-modified'
+        : '';
+
+    return (
+      <div className="heat-control-container">
+        <span className={`stat-badge ${badgeClass}`}>
+          {hasEngineCrit && <span>🔥</span>}
+          Heat: {mech.heat || 0}/4
+        </span>
+        {showControls && (
+          <div className="heat-controls-mini">
+            <button onClick={() => adjustHeat(mech.id, -1)} disabled={(mech.heat || 0) <= 0}>-</button>
+            <button onClick={() => adjustHeat(mech.id, 1)} disabled={(mech.heat || 0) >= 4}>+</button>
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  const renderCoreStats = (mech) => {
+    const counts = getCriticalCounts(mech);
+    const hasEngineCrit = counts.engine > 0;
+    const hasFireControlCrit = counts.fireControl > 0;
+    const hasMpCrit = counts.mp > 0;
+    const hasWeaponsCrit = counts.weapons > 0;
+
+    const adjustedMove = calculateAdjustedMove(mech.move, mech.heat, counts.mp);
+    const adjustedTmm = calculateTMM(adjustedMove);
+    const baseTmm = calculateTMM(mech.move);
+    const isMoveModified = (mech.move || '') !== (adjustedMove || '');
+    const isTmmModified = baseTmm !== adjustedTmm || mech.tmm !== adjustedTmm;
+
+    const dmgS = adjustDamageValue(mech.damage?.S, counts.weapons);
+    const dmgM = adjustDamageValue(mech.damage?.M, counts.weapons);
+    const dmgL = adjustDamageValue(mech.damage?.L, counts.weapons);
+
+    const dmgEmojis = [
+      hasEngineCrit ? '🔥' : '',
+      hasFireControlCrit ? '⚠️' : '',
+      hasWeaponsCrit ? '🔫' : ''
+    ].filter(Boolean).join(' ');
+
+    const isDmgCritical = hasEngineCrit || hasFireControlCrit || hasWeaponsCrit;
+
+    return (
+      <>
+        <span className="stat-badge">OV: {mech.ov || 0}</span>
+        <span className={`stat-badge ${hasMpCrit ? 'stat-critical' : isMoveModified ? 'stat-modified' : ''}`}>
+          {hasMpCrit && <span>🦵</span>}
+          Move: {adjustedMove || '-'}
+          {isMoveModified && (
+            <span className="base-stat-hint"> ({mech.move})</span>
+          )}
+        </span>
+        <span className={`stat-badge ${hasMpCrit && isTmmModified ? 'stat-critical' : isTmmModified ? 'stat-modified' : ''}`}>
+          {hasMpCrit && isTmmModified && <span>🦵</span>}
+          TMM: {adjustedTmm ?? '-'}
+          {isTmmModified && (
+            <span className="base-stat-hint"> ({mech.tmm})</span>
+          )}
+        </span>
+        <span
+          className={`stat-badge ${isDmgCritical ? 'stat-critical' : ''}`}
+          title="Damage: Corto / Medio / Largo"
+        >
+          {dmgEmojis && <span>{dmgEmojis}</span>}
+          DMG: {dmgS} / {dmgM} / {dmgL}
+        </span>
+      </>
+    );
+  };
+
+  const renderCriticalMessages = (mech) => {
+    const counts = getCriticalCounts(mech);
+    if (counts.engine === 0 && counts.fireControl === 0) return null;
+
+    return (
+      <div className="critical-warnings">
+        {counts.engine > 0 && (
+          <span className="critical-warning-msg">🔥 +1 Heat/Firing Weapons</span>
+        )}
+        {counts.fireControl > 0 && (
+          <span className="critical-warning-msg">⚠️ +{counts.fireControl * 2} TN to Fire</span>
+        )}
+      </div>
+    );
+  };
+
+  const renderCriticalHits = (mech) => {
+    const crits = getCriticalHits(mech);
+    return (
+      <div className="critical-hits-section">
+        <div className="critical-hits-title">Critical Hits</div>
+        <div className="critical-hits-list">
+          {CRITICAL_HIT_DEFS.map(def => {
+            const checks = crits[def.key];
+            const activeCount = checks.filter(Boolean).length;
+            return (
+              <div key={def.key} className={`critical-hit-row ${activeCount > 0 ? 'has-crit' : ''}`}>
+                <span className="critical-hit-label">
+                  <span>{def.emoji}</span>
+                  <span>{def.label}</span>
+                </span>
+                <div className="critical-hit-boxes">
+                  {checks.map((checked, idx) => (
+                    <input
+                      key={idx}
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => toggleCriticalHit(mech.id, def.key, idx)}
+                      aria-label={`${def.label} ${idx + 1}`}
+                    />
+                  ))}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    );
   };
 
   const generateAllCards = (currentMechs) => {
@@ -1892,32 +2097,12 @@ function App() {
                               <h2><MechDisplayName mech={activeMech} /></h2>
                               <span className="mech-type">{activeMech.type}</span>
                               <div className="principal-stats">
-                                <span className="stat-badge">OV: {activeMech.ov || 0}</span>
-                                <span className={`stat-badge ${activeMech.heat > 0 && activeMech.move !== calculateAdjustedMove(activeMech.move, activeMech.heat) ? 'stat-modified' : ''}`}>
-                                  Move: {calculateAdjustedMove(activeMech.move, activeMech.heat) || '-'}
-                                  {activeMech.heat > 0 && activeMech.move !== calculateAdjustedMove(activeMech.move, activeMech.heat) && (
-                                    <span className="base-stat-hint"> ({activeMech.move})</span>
-                                  )}
-                                </span>
-                                <span className={`stat-badge ${activeMech.heat > 0 && activeMech.tmm !== calculateTMM(calculateAdjustedMove(activeMech.move, activeMech.heat)) ? 'stat-modified' : ''}`}>
-                                  TMM: {calculateTMM(calculateAdjustedMove(activeMech.move, activeMech.heat)) ?? '-'}
-                                  {activeMech.heat > 0 && activeMech.tmm !== calculateTMM(calculateAdjustedMove(activeMech.move, activeMech.heat)) && (
-                                    <span className="base-stat-hint"> ({activeMech.tmm})</span>
-                                  )}
-                                </span>
-                                <span className="stat-badge" title="Damage: Corto / Medio / Largo">DMG: {activeMech.damage?.S || '0'} / {activeMech.damage?.M || '0'} / {activeMech.damage?.L || '0'}</span>
+                                {renderCoreStats(activeMech)}
                                 {renderVitalBadge(activeMech, 'armor', 'A', 'Armadura (Actual / Máxima)', currentPhase === 'combate')}
                                 {renderVitalBadge(activeMech, 'structure', 'S', 'Estructura (Actual / Máxima)', currentPhase === 'combate')}
-                                <div className="heat-control-container">
-                                  <span className={`stat-badge ${activeMech.heat > 0 ? 'stat-modified' : ''}`}>Heat: {activeMech.heat || 0}/4</span>
-                                  {currentPhase === 'combate' && (
-                                    <div className="heat-controls-mini">
-                                      <button onClick={() => adjustHeat(activeMech.id, -1)} disabled={(activeMech.heat || 0) <= 0}>-</button>
-                                      <button onClick={() => adjustHeat(activeMech.id, 1)} disabled={(activeMech.heat || 0) >= 4}>+</button>
-                                    </div>
-                                  )}
-                                </div>
+                                {renderHeatBadge(activeMech, currentPhase === 'combate')}
                               </div>
+                              {renderCriticalMessages(activeMech)}
                               {renderAbilities(activeMech)}
                             </div>
                             <div className={`card-display-principal ${currentPhase} ${activeMech.type === 'None' ? 'role-none' : ''}`}>
@@ -2014,49 +2199,83 @@ function App() {
                           )}
 
                           <div className="mech-info">
-                            <h2><MechDisplayName mech={mech} /></h2>
+                            <div className="mech-title-row">
+                              {currentPhase === 'mantenimiento' && editingMechId === mech.id ? (
+                                <form
+                                  className="mech-name-edit-form"
+                                  onSubmit={(e) => {
+                                    e.preventDefault();
+                                    saveMechName(mech.id);
+                                  }}
+                                >
+                                  <input
+                                    type="text"
+                                    value={editingMechName}
+                                    onChange={(e) => setEditingMechName(e.target.value)}
+                                    onKeyDown={(e) => {
+                                      if (e.key === 'Escape') cancelEditMechName();
+                                    }}
+                                    className="mech-name-edit-input"
+                                    autoFocus
+                                    autoComplete="off"
+                                  />
+                                  <button type="submit" className="save-name-btn" title="Guardar nombre">
+                                    <Check size={16} />
+                                  </button>
+                                  <button type="button" className="cancel-name-btn" onClick={cancelEditMechName} title="Cancelar">
+                                    <X size={16} />
+                                  </button>
+                                </form>
+                              ) : (
+                                <h2><MechDisplayName mech={mech} /></h2>
+                              )}
+                              {currentPhase === 'mantenimiento' && (
+                                <div className="mech-actions">
+                                  <button
+                                    type="button"
+                                    className="edit-btn"
+                                    onClick={() => startEditMechName(mech)}
+                                    title="Editar nombre"
+                                  >
+                                    <Pencil size={18} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="copy-btn"
+                                    onClick={() => copyMech(mech)}
+                                    title="Copiar Mech"
+                                  >
+                                    <Copy size={18} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="remove-btn"
+                                    onClick={() => removeMech(mech.id, getMechRawDisplayName(mech))}
+                                    title="Eliminar Mech"
+                                  >
+                                    <Trash2 size={18} />
+                                  </button>
+                                </div>
+                              )}
+                            </div>
                             {currentPhase === 'mantenimiento' && (
                               <>
                                 <span className="mech-type">{mech.type}</span>
                                 <div className="grid-stats">
-                                  <span className="stat-badge">OV: {mech.ov || 0}</span>
-                                  <div className="inline-edit-group">
-                                    <label>Move</label>
-                                    <input type="text" value={mech.move || ''} onChange={(e) => updateMech(mech.id, 'move', e.target.value)} style={{ width: '50px' }} autoComplete="off" />
-                                    {mech.heat > 0 && mech.move !== calculateAdjustedMove(mech.move, mech.heat) && (
-                                      <span className="base-stat-hint stat-modified" title="Adjusted Move" style={{ padding: '2px 4px', borderRadius: '4px' }}>{calculateAdjustedMove(mech.move, mech.heat)}</span>
-                                    )}
-                                  </div>
-                                  <div className="inline-edit-group">
-                                    <label>TMM</label>
-                                    <input type="number" value={mech.tmm} onChange={(e) => updateMech(mech.id, 'tmm', e.target.value)} style={{ width: '50px' }} autoComplete="off" />
-                                    {mech.heat > 0 && mech.tmm !== calculateTMM(calculateAdjustedMove(mech.move, mech.heat)) && (
-                                      <span className="base-stat-hint stat-modified" title="Adjusted TMM" style={{ padding: '2px 4px', borderRadius: '4px' }}>{calculateTMM(calculateAdjustedMove(mech.move, mech.heat))}</span>
-                                    )}
-                                  </div>
-                                  <div className="inline-edit-group" style={{ padding: '0.15rem 0.25rem', gap: '0.1rem' }}>
-                                    <label style={{ marginRight: '0.2rem' }}>DMG</label>
-                                    <input type="text" value={mech.damage?.S} onChange={(e) => updateMechDmg(mech.id, 'S', e.target.value)} style={{ width: '35px', textAlign: 'center', padding: '0.15rem' }} title="S" autoComplete="off" />
-                                    <input type="text" value={mech.damage?.M} onChange={(e) => updateMechDmg(mech.id, 'M', e.target.value)} style={{ width: '35px', textAlign: 'center', padding: '0.15rem' }} title="M" autoComplete="off" />
-                                    <input type="text" value={mech.damage?.L} onChange={(e) => updateMechDmg(mech.id, 'L', e.target.value)} style={{ width: '35px', textAlign: 'center', padding: '0.15rem' }} title="L" autoComplete="off" />
-                                  </div>
-                                  <div className="heat-control-container">
-                                    <span className={`stat-badge ${mech.heat > 0 ? 'stat-modified' : ''}`}>Heat: {mech.heat || 0}/4</span>
-                                    <div className="heat-controls-mini">
-                                      <button onClick={() => adjustHeat(mech.id, -1)} disabled={(mech.heat || 0) <= 0}>-</button>
-                                      <button onClick={() => adjustHeat(mech.id, 1)} disabled={(mech.heat || 0) >= 4}>+</button>
-                                    </div>
-                                  </div>
+                                  {renderCoreStats(mech)}
+                                  {renderHeatBadge(mech, true)}
                                   {renderVitalBadge(mech, 'armor', 'A', 'Armadura (Actual / Máxima)', true)}
                                   {renderVitalBadge(mech, 'structure', 'S', 'Estructura (Actual / Máxima)', true)}
                                 </div>
+                                {renderCriticalMessages(mech)}
                                 {renderAbilities(mech)}
+                                {renderCriticalHits(mech)}
                               </>
                             )}
                           </div>
 
-                          <div className="mech-actions">
-                            {currentPhase === 'iniciativa' && (
+                          {currentPhase === 'iniciativa' && (
+                            <div className="mech-actions">
                               <div className="edge-btns-right">
                                 <button onClick={() => moveToFirst(index)} disabled={index === 0} title="MOVE FIRST" className="move-edge-btn">
                                   FIRST
@@ -2065,26 +2284,8 @@ function App() {
                                   LAST
                                 </button>
                               </div>
-                            )}
-                            {currentPhase === 'mantenimiento' && (
-                              <>
-                                <button
-                                  className="copy-btn"
-                                  onClick={() => copyMech(mech)}
-                                  title="Copiar Mech"
-                                >
-                                  <Copy size={18} />
-                                </button>
-                                <button
-                                  className="remove-btn"
-                                  onClick={() => removeMech(mech.id, mech.baseName || mech.name)}
-                                  title="Eliminar Mech"
-                                >
-                                  <Trash2 size={18} />
-                                </button>
-                              </>
-                            )}
-                          </div>
+                            </div>
+                          )}
                         </div>
                       </div>
                       );
