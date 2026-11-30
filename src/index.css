@@ -109,6 +109,74 @@ header {
   box-shadow: 0 0 15px rgba(245, 158, 11, 0.3);
 }
 
+/* Hex Toggle */
+.hex-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4rem 0.75rem;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.4);
+  border: 1px solid var(--glass-border);
+  cursor: pointer;
+  user-select: none;
+  transition: all 0.2s ease;
+}
+
+.hex-toggle input {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.hex-toggle-track {
+  position: relative;
+  width: 34px;
+  height: 18px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.35);
+  transition: background 0.2s ease;
+  flex-shrink: 0;
+}
+
+.hex-toggle-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #f8fafc;
+  transition: transform 0.2s ease;
+}
+
+.hex-toggle.active {
+  border-color: rgba(245, 158, 11, 0.6);
+  background: rgba(245, 158, 11, 0.12);
+}
+
+.hex-toggle.active .hex-toggle-track {
+  background: var(--primary);
+}
+
+.hex-toggle.active .hex-toggle-thumb {
+  transform: translateX(16px);
+  background: #000;
+}
+
+.hex-toggle-label {
+  font-size: 0.85rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+.hex-toggle.active .hex-toggle-label {
+  color: var(--primary);
+}
+
 /* Phase Controls */
 .phase-controls {
   display: flex;
@@ -960,10 +1028,24 @@ main {
 .principal-stats,
 .grid-stats {
   display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  align-items: flex-start;
+  margin-top: 0.25rem;
+}
+
+.stats-controls-row,
+.stats-core-row {
+  display: flex;
   gap: 0.5rem;
   align-items: center;
   flex-wrap: wrap;
-  margin-top: 0.25rem;
+  width: 100%;
+}
+
+.vital-current {
+  display: inline-block;
+  text-align: right;
 }
 
 .stat-badge {
@@ -972,6 +1054,7 @@ main {
   border-radius: 4px;
   font-size: 0.75rem;
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
   color: var(--text-main);
   border: 1px solid var(--glass-border);
   display: flex;
@@ -990,24 +1073,18 @@ main {
 .stat-modified {
   color: #ff4500 !important;
   /* Orangered for emphasis */
-  font-weight: 900 !important;
-  font-size: 0.85rem !important;
   border-color: #ff4500 !important;
   box-shadow: 0 0 10px rgba(255, 69, 0, 0.3);
 }
 
 .stat-depleted {
   color: #ef4444 !important;
-  font-weight: 900 !important;
-  font-size: 0.85rem !important;
   border-color: #ef4444 !important;
   box-shadow: 0 0 10px rgba(239, 68, 68, 0.35);
 }
 
 .stat-critical {
   color: #f87171 !important;
-  font-weight: 900 !important;
-  font-size: 0.85rem !important;
   border-color: #ef4444 !important;
   background: rgba(239, 68, 68, 0.16) !important;
   box-shadow: 0 0 10px rgba(239, 68, 68, 0.35);

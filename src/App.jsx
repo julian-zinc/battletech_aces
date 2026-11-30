@@ -30,7 +30,7 @@ const DIFFICULTIES = {
 };
 
 const CRITICAL_HIT_DEFS = [
-  { key: 'engine', label: 'Engine', emoji: '🔥', count: 1 },
+  { key: 'engine', label: 'Engine', emoji: '💥', count: 1 },
   { key: 'fireControl', label: 'Fire Control', emoji: '⚠️', count: 4 },
   { key: 'mp', label: 'MP', emoji: '🦵', count: 4 },
   { key: 'weapons', label: 'Weapons', emoji: '🔫', count: 4 }
@@ -217,11 +217,16 @@ function App() {
   const [deletionPrompt, setDeletionPrompt] = useState(null); // { type, id, name }
   const [editingMechId, setEditingMechId] = useState(null);
   const [editingMechName, setEditingMechName] = useState('');
+  const [useHexMove, setUseHexMove] = useState(() => localStorage.getItem('aces_useHexMove') === 'true');
 
   // Sync ACES IA state to localStorage
   useEffect(() => {
     localStorage.setItem('aces_mechs', JSON.stringify(mechs));
   }, [mechs]);
+
+  useEffect(() => {
+    localStorage.setItem('aces_useHexMove', useHexMove.toString());
+  }, [useHexMove]);
 
   useEffect(() => {
     localStorage.setItem('aces_currentPhase', currentPhase);
@@ -511,7 +516,9 @@ function App() {
       const parts = moveStr.split('/');
       const tmmParts = parts.map(p => calculateSingleTMM(p));
       if (tmmParts[0] === tmmParts[1]) return tmmParts[0];
-      return tmmParts.join('/');
+      return parts.map((p, idx) => (
+        p.toLowerCase().includes('j') ? `${tmmParts[idx]}j` : `${tmmParts[idx]}`
+      )).join('/');
     }
     return calculateSingleTMM(moveStr);
   };
@@ -527,13 +534,16 @@ function App() {
     const adjustedParts = parts.map(part => {
       const match = part.match(/^(\d+)(.*)$/);
       if (!match) return part;
-      let num = parseInt(match[1], 10);
+      const baseNum = parseInt(match[1], 10);
       const suffix = match[2];
+      if (baseNum === 0) return part;
+      const minMove = Math.min(baseNum, 2);
+      let num = baseNum;
       for (let i = 0; i < mpPenaltyCount; i++) {
-        num = Math.ceil(num / 2);
+        num = Math.max(minMove, Math.ceil(num / 2));
       }
       if (!suffix.toLowerCase().includes('j')) {
-        num = Math.max(0, num - heatPenalty);
+        num = Math.max(minMove, num - heatPenalty);
       }
       return `${num}${suffix}`;
     });
@@ -568,6 +578,33 @@ function App() {
     const parsed = parseInt(baseStr, 10);
     if (Number.isNaN(parsed)) return baseStr;
     return String(Math.max(0, parsed - weaponsHits));
+  };
+
+  const formatMoveDisplay = (moveStr, inHex, baseMoveStr = moveStr) => {
+    if (moveStr === null || moveStr === undefined || moveStr === '') return '-';
+    const parts = moveStr.toString().split('/');
+    const baseParts = (baseMoveStr ?? moveStr).toString().split('/');
+
+    if (inHex) {
+      const hexParts = parts.map((part, idx) => {
+        const match = part.match(/^(\d+)(.*)$/);
+        if (!match) return part;
+        const num = parseInt(match[1], 10);
+        const suffix = match[2];
+        const baseMatch = (baseParts[idx] || '').match(/^(\d+)/);
+        const baseNum = baseMatch ? parseInt(baseMatch[1], 10) : num;
+        const hexVal = (num === 0 && baseNum === 0) ? 0 : Math.max(1, Math.ceil(num / 2));
+        return `${hexVal}${suffix}`;
+      });
+      return `${hexParts.join('/')} hex.`;
+    }
+
+    const inchParts = parts.map(part => {
+      const match = part.match(/^(\d+)(.*)$/);
+      if (!match) return part;
+      return `${match[1]}"${match[2]}`;
+    });
+    return inchParts.join('/');
   };
 
   const handleMoveChange = (val) => {
@@ -636,7 +673,7 @@ function App() {
       ov: parseInt(newOV) || 0,
       heat: 0,
       move: newMove,
-      tmm: parseInt(newTMM) || 0,
+      tmm: newTMM === '' ? 0 : (/^\d+$/.test(String(newTMM)) ? parseInt(newTMM, 10) : newTMM),
       size: sizeVal,
       damage: { ...newDmg },
       armor: { current: maxArmor, max: maxArmor },
@@ -777,7 +814,13 @@ function App() {
           className={`stat-badge ${isDepleted ? 'stat-depleted' : isDamaged ? 'stat-modified' : ''}`}
           title={title}
         >
-          {label}: {current}/{max}
+          <span>
+            {label}:{' '}
+            <span className="vital-current" style={{ minWidth: `${String(max).length}ch` }}>
+              {current}
+            </span>
+            /{max}
+          </span>
         </span>
         {showControls && (
           <div className="heat-controls-mini">
@@ -806,19 +849,11 @@ function App() {
   };
 
   const renderHeatBadge = (mech, showControls) => {
-    const counts = getCriticalCounts(mech);
-    const hasEngineCrit = counts.engine > 0;
     const isHeatModified = (mech.heat || 0) > 0;
-    const badgeClass = hasEngineCrit
-      ? 'stat-critical'
-      : isHeatModified
-        ? 'stat-modified'
-        : '';
 
     return (
       <div className="heat-control-container">
-        <span className={`stat-badge ${badgeClass}`}>
-          {hasEngineCrit && <span>🔥</span>}
+        <span className={`stat-badge ${isHeatModified ? 'stat-modified' : ''}`}>
           Heat: {mech.heat || 0}/4
         </span>
         {showControls && (
@@ -838,18 +873,37 @@ function App() {
     const hasMpCrit = counts.mp > 0;
     const hasWeaponsCrit = counts.weapons > 0;
 
-    const adjustedMove = calculateAdjustedMove(mech.move, mech.heat, counts.mp);
+    const heatLevel = mech.heat || 0;
+    const mpOnlyMove = calculateAdjustedMove(mech.move, 0, counts.mp);
+    const adjustedMove = calculateAdjustedMove(mech.move, heatLevel, counts.mp);
+    const mpOnlyTmm = calculateTMM(mpOnlyMove);
     const adjustedTmm = calculateTMM(adjustedMove);
     const baseTmm = calculateTMM(mech.move);
+
+    const mpChangedMove = (mech.move || '') !== (mpOnlyMove || '');
+    const heatChangedMove = (mpOnlyMove || '') !== (adjustedMove || '');
     const isMoveModified = (mech.move || '') !== (adjustedMove || '');
-    const isTmmModified = baseTmm !== adjustedTmm || mech.tmm !== adjustedTmm;
+
+    const mpChangedTmm = baseTmm !== mpOnlyTmm;
+    const heatChangedTmm = mpOnlyTmm !== adjustedTmm;
+    const isTmmModified = baseTmm !== adjustedTmm;
+
+    const moveEmojis = [
+      hasMpCrit && mpChangedMove ? '🦵' : '',
+      heatLevel > 0 && heatChangedMove ? '🔥' : ''
+    ].filter(Boolean).join(' ');
+
+    const tmmEmojis = [
+      hasMpCrit && mpChangedTmm ? '🦵' : '',
+      heatLevel > 0 && heatChangedTmm ? '🔥' : ''
+    ].filter(Boolean).join(' ');
 
     const dmgS = adjustDamageValue(mech.damage?.S, counts.weapons);
     const dmgM = adjustDamageValue(mech.damage?.M, counts.weapons);
     const dmgL = adjustDamageValue(mech.damage?.L, counts.weapons);
 
     const dmgEmojis = [
-      hasEngineCrit ? '🔥' : '',
+      hasEngineCrit ? '💥' : '',
       hasFireControlCrit ? '⚠️' : '',
       hasWeaponsCrit ? '🔫' : ''
     ].filter(Boolean).join(' ');
@@ -863,17 +917,17 @@ function App() {
         <span className="stat-badge" title="Size (SZ)">SZ: {mechSize}</span>
         <span className="stat-badge">OV: {mech.ov || 0}</span>
         <span className={`stat-badge ${hasMpCrit ? 'stat-critical' : isMoveModified ? 'stat-modified' : ''}`}>
-          {hasMpCrit && <span>🦵</span>}
-          Move: {adjustedMove || '-'}
+          {moveEmojis && <span>{moveEmojis}</span>}
+          Move: {formatMoveDisplay(adjustedMove, useHexMove, mech.move)}
           {isMoveModified && (
-            <span className="base-stat-hint"> ({mech.move})</span>
+            <span className="base-stat-hint"> ({formatMoveDisplay(mech.move, useHexMove, mech.move)})</span>
           )}
         </span>
         <span className={`stat-badge ${hasMpCrit && isTmmModified ? 'stat-critical' : isTmmModified ? 'stat-modified' : ''}`}>
-          {hasMpCrit && isTmmModified && <span>🦵</span>}
+          {tmmEmojis && <span>{tmmEmojis}</span>}
           TMM: {adjustedTmm ?? '-'}
           {isTmmModified && (
-            <span className="base-stat-hint"> ({mech.tmm})</span>
+            <span className="base-stat-hint"> ({baseTmm})</span>
           )}
         </span>
         <span
@@ -889,15 +943,23 @@ function App() {
 
   const renderCriticalMessages = (mech) => {
     const counts = getCriticalCounts(mech);
-    if (counts.engine === 0 && counts.fireControl === 0) return null;
+    const heatLevel = mech.heat || 0;
+    const tnModifier = heatLevel + counts.fireControl * 2;
+
+    if (counts.engine === 0 && tnModifier === 0) return null;
+
+    const tnEmojis = [
+      counts.fireControl > 0 ? '⚠️' : '',
+      heatLevel > 0 ? '🔥' : ''
+    ].filter(Boolean).join(' ');
 
     return (
       <div className="critical-warnings">
         {counts.engine > 0 && (
-          <span className="critical-warning-msg">🔥 +1 Heat/Firing Weapons</span>
+          <span className="critical-warning-msg">💥 +1 Heat/Firing Weapons</span>
         )}
-        {counts.fireControl > 0 && (
-          <span className="critical-warning-msg">⚠️ +{counts.fireControl * 2} TN to Fire</span>
+        {tnModifier > 0 && (
+          <span className="critical-warning-msg">{tnEmojis} +{tnModifier} TN to Fire</span>
         )}
       </div>
     );
@@ -1910,6 +1972,18 @@ function App() {
             </button>
           </div>
 
+          <label className={`hex-toggle ${useHexMove ? 'active' : ''}`} title="Mostrar movimiento en hexágonos">
+            <input
+              type="checkbox"
+              checked={useHexMove}
+              onChange={(e) => setUseHexMove(e.target.checked)}
+            />
+            <span className="hex-toggle-track">
+              <span className="hex-toggle-thumb" />
+            </span>
+            <span className="hex-toggle-label">Hex</span>
+          </label>
+
           {currentSection === 'aces-ia' && (
             <div className="phase-controls">
               <button
@@ -2035,10 +2109,8 @@ function App() {
                 <div className="input-group">
                   <label>TMM</label>
                   <input
-                    type="number"
+                    type="text"
                     placeholder="TMM"
-                    min="0"
-                    max="5"
                     value={newTMM}
                     onChange={(e) => setNewTMM(e.target.value)}
                     style={{ width: '60px' }}
@@ -2127,10 +2199,14 @@ function App() {
                               <h2><MechDisplayName mech={activeMech} /></h2>
                               <span className="mech-type">{activeMech.type}</span>
                               <div className="principal-stats">
-                                {renderCoreStats(activeMech)}
-                                {renderVitalBadge(activeMech, 'armor', 'A', 'Armadura (Actual / Máxima)', currentPhase === 'combate')}
-                                {renderVitalBadge(activeMech, 'structure', 'S', 'Estructura (Actual / Máxima)', currentPhase === 'combate')}
-                                {renderHeatBadge(activeMech, currentPhase === 'combate')}
+                                <div className="stats-controls-row">
+                                  {renderHeatBadge(activeMech, currentPhase === 'combate')}
+                                  {renderVitalBadge(activeMech, 'armor', 'A', 'Armadura (Actual / Máxima)', currentPhase === 'combate')}
+                                  {renderVitalBadge(activeMech, 'structure', 'S', 'Estructura (Actual / Máxima)', currentPhase === 'combate')}
+                                </div>
+                                <div className="stats-core-row">
+                                  {renderCoreStats(activeMech)}
+                                </div>
                               </div>
                               {renderCriticalMessages(activeMech)}
                               {renderAbilities(activeMech)}
@@ -2292,10 +2368,14 @@ function App() {
                               <>
                                 <span className="mech-type">{mech.type}</span>
                                 <div className="grid-stats">
-                                  {renderCoreStats(mech)}
-                                  {renderHeatBadge(mech, true)}
-                                  {renderVitalBadge(mech, 'armor', 'A', 'Armadura (Actual / Máxima)', true)}
-                                  {renderVitalBadge(mech, 'structure', 'S', 'Estructura (Actual / Máxima)', true)}
+                                  <div className="stats-controls-row">
+                                    {renderHeatBadge(mech, true)}
+                                    {renderVitalBadge(mech, 'armor', 'A', 'Armadura (Actual / Máxima)', true)}
+                                    {renderVitalBadge(mech, 'structure', 'S', 'Estructura (Actual / Máxima)', true)}
+                                  </div>
+                                  <div className="stats-core-row">
+                                    {renderCoreStats(mech)}
+                                  </div>
                                 </div>
                                 {renderCriticalMessages(mech)}
                                 {renderAbilities(mech)}
