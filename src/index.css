@@ -936,6 +936,14 @@ main {
   box-shadow: 0 0 10px rgba(255, 69, 0, 0.3);
 }
 
+.stat-depleted {
+  color: #ef4444 !important;
+  font-weight: 900 !important;
+  font-size: 0.85rem !important;
+  border-color: #ef4444 !important;
+  box-shadow: 0 0 10px rgba(239, 68, 68, 0.35);
+}
+
 .inline-edit-group {
   display: flex;
   align-items: center;

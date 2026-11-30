@@ -127,6 +127,8 @@ function App() {
     }
   });
   const [newAbilities, setNewAbilities] = useState(() => localStorage.getItem('aces_newAbilities') || '');
+  const [newArmor, setNewArmor] = useState(() => localStorage.getItem('aces_newArmor') || '');
+  const [newStructure, setNewStructure] = useState(() => localStorage.getItem('aces_newStructure') || '');
   const [currentPhase, setCurrentPhase] = useState(() => {
     return localStorage.getItem('aces_currentPhase') || 'mantenimiento';
   });
@@ -242,6 +244,14 @@ function App() {
   useEffect(() => {
     localStorage.setItem('aces_newAbilities', newAbilities);
   }, [newAbilities]);
+
+  useEffect(() => {
+    localStorage.setItem('aces_newArmor', newArmor);
+  }, [newArmor]);
+
+  useEffect(() => {
+    localStorage.setItem('aces_newStructure', newStructure);
+  }, [newStructure]);
 
   useEffect(() => {
     localStorage.setItem('aces_newCampaignMechName', newCampaignMechName);
@@ -498,6 +508,21 @@ function App() {
     setNewTMM(calculateTMM(val));
   };
 
+  const getMechVital = (mech, field) => {
+    const val = mech?.[field];
+    if (val && typeof val === 'object') {
+      const parsedMax = parseInt(val.max, 10);
+      const max = Number.isNaN(parsedMax) ? 0 : Math.max(0, parsedMax);
+      const parsedCurr = parseInt(val.current, 10);
+      const current = Number.isNaN(parsedCurr) ? max : Math.min(max, Math.max(0, parsedCurr));
+      return { current, max };
+    }
+    const dbEntry = mechsDB.find(m => m.name === (mech?.baseName || mech?.name));
+    const parsedFallback = parseInt(dbEntry?.[field], 10);
+    const fallbackMax = Number.isNaN(parsedFallback) ? 0 : Math.max(0, parsedFallback);
+    return { current: fallbackMax, max: fallbackMax };
+  };
+
   const addMech = (e) => {
     e.preventDefault();
     const cleanName = newName.trim();
@@ -520,6 +545,11 @@ function App() {
       }
     }
 
+    const parsedArmor = parseInt(newArmor, 10);
+    const maxArmor = Number.isNaN(parsedArmor) ? 0 : Math.max(0, parsedArmor);
+    const parsedStructure = parseInt(newStructure, 10);
+    const maxStructure = Number.isNaN(parsedStructure) ? 0 : Math.max(0, parsedStructure);
+
     updatedMechs.push({
       id: Date.now(),
       name: cleanName,
@@ -531,6 +561,8 @@ function App() {
       move: newMove,
       tmm: parseInt(newTMM) || 0,
       damage: { ...newDmg },
+      armor: { current: maxArmor, max: maxArmor },
+      structure: { current: maxStructure, max: maxStructure },
       abilities: newAbilities,
       currentCard: null
     });
@@ -540,12 +572,16 @@ function App() {
     setNewMove('');
     setNewTMM('');
     setNewDmg({ S: '0', M: '0', L: '0' });
+    setNewArmor('');
+    setNewStructure('');
     setNewAbilities('');
     localStorage.removeItem('aces_newName');
     localStorage.removeItem('aces_newOV');
     localStorage.removeItem('aces_newMove');
     localStorage.removeItem('aces_newTMM');
     localStorage.removeItem('aces_newDmg');
+    localStorage.removeItem('aces_newArmor');
+    localStorage.removeItem('aces_newStructure');
     localStorage.removeItem('aces_newAbilities');
   };
 
@@ -573,7 +609,9 @@ function App() {
       id: Date.now() + Math.random(),
       baseName: cleanName,
       variantIndex,
-      damage: { ...mechToCopy.damage }
+      damage: { ...mechToCopy.damage },
+      armor: { ...getMechVital(mechToCopy, 'armor') },
+      structure: { ...getMechVital(mechToCopy, 'structure') }
     });
     setMechs(updatedMechs);
   };
@@ -608,6 +646,40 @@ function App() {
       }
       return m;
     }));
+  };
+
+  const adjustMechVital = (id, field, delta) => {
+    setMechs(mechs.map(m => {
+      if (m.id !== id) return m;
+      const { current, max } = getMechVital(m, field);
+      const nextCurrent = Math.min(max, Math.max(0, current + delta));
+      return {
+        ...m,
+        [field]: { current: nextCurrent, max }
+      };
+    }));
+  };
+
+  const renderVitalBadge = (mech, field, label, title, showControls) => {
+    const { current, max } = getMechVital(mech, field);
+    const isDamaged = current < max;
+    const isDepleted = max > 0 && current === 0;
+    return (
+      <div className="heat-control-container">
+        <span
+          className={`stat-badge ${isDepleted ? 'stat-depleted' : isDamaged ? 'stat-modified' : ''}`}
+          title={title}
+        >
+          {label}: {current}/{max}
+        </span>
+        {showControls && (
+          <div className="heat-controls-mini">
+            <button type="button" onClick={() => adjustMechVital(mech.id, field, -1)} disabled={current <= 0}>-</button>
+            <button type="button" onClick={() => adjustMechVital(mech.id, field, 1)} disabled={current >= max}>+</button>
+          </div>
+        )}
+      </div>
+    );
   };
 
   const updateMech = (id, field, value) => {
@@ -1670,6 +1742,8 @@ function App() {
                         setNewOV(found.overheat || '');
                         handleMoveChange(found.move || '');
                         setNewDmg(found.damage || { S: '0', M: '0', L: '0' });
+                        setNewArmor(found.armor ?? '');
+                        setNewStructure(found.structure ?? '');
                         setNewAbilities(found.abilities || '');
                         const roleLower = (found.role || '').toLowerCase();
                         const moveLower = (found.move || '').toLowerCase();
@@ -1757,6 +1831,17 @@ function App() {
                   </div>
                 </div>
 
+                <div className="input-group-row">
+                  <div className="input-group">
+                    <label style={{ textAlign: 'center' }}>A</label>
+                    <input type="number" placeholder="A" min="0" value={newArmor} onChange={(e) => setNewArmor(e.target.value)} style={{ width: '50px', textAlign: 'center' }} title="Armadura máxima (A)" autoComplete="off" />
+                  </div>
+                  <div className="input-group">
+                    <label style={{ textAlign: 'center' }}>S</label>
+                    <input type="number" placeholder="S" min="0" value={newStructure} onChange={(e) => setNewStructure(e.target.value)} style={{ width: '50px', textAlign: 'center' }} title="Estructura máxima (S)" autoComplete="off" />
+                  </div>
+                </div>
+
                 <button type="submit">
                   <Plus size={18} />
                   Añadir
@@ -1821,6 +1906,8 @@ function App() {
                                   )}
                                 </span>
                                 <span className="stat-badge" title="Damage: Corto / Medio / Largo">DMG: {activeMech.damage?.S || '0'} / {activeMech.damage?.M || '0'} / {activeMech.damage?.L || '0'}</span>
+                                {renderVitalBadge(activeMech, 'armor', 'A', 'Armadura (Actual / Máxima)', currentPhase === 'combate')}
+                                {renderVitalBadge(activeMech, 'structure', 'S', 'Estructura (Actual / Máxima)', currentPhase === 'combate')}
                                 <div className="heat-control-container">
                                   <span className={`stat-badge ${activeMech.heat > 0 ? 'stat-modified' : ''}`}>Heat: {activeMech.heat || 0}/4</span>
                                   {currentPhase === 'combate' && (
@@ -1953,6 +2040,8 @@ function App() {
                                       <button onClick={() => adjustHeat(mech.id, 1)} disabled={(mech.heat || 0) >= 4}>+</button>
                                     </div>
                                   </div>
+                                  {renderVitalBadge(mech, 'armor', 'A', 'Armadura (Actual / Máxima)', true)}
+                                  {renderVitalBadge(mech, 'structure', 'S', 'Estructura (Actual / Máxima)', true)}
                                 </div>
                                 {renderAbilities(mech)}
                               </>
