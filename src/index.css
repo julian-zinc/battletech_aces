@@ -223,6 +223,35 @@ header {
   cursor: not-allowed;
 }
 
+.initiative-toolbar {
+  max-width: 600px;
+  margin: 0 auto 1rem auto;
+  display: flex;
+  justify-content: center;
+}
+
+.draw-cards-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  background: rgba(56, 189, 248, 0.15);
+  color: var(--accent);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  cursor: pointer;
+}
+
+.draw-cards-btn:hover:not(:disabled) {
+  background: rgba(56, 189, 248, 0.28);
+  color: #fff;
+  border-color: var(--accent);
+}
+
+.draw-cards-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+  transform: none;
+}
+
 .add-mech-form {
   display: flex;
   gap: 1rem;

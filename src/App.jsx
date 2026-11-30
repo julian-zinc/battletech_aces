@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Plus, Trash2, Cpu, RefreshCw, ChevronUp, ChevronDown, Play, Sword, Zap, User, Copy, Pencil, Check, X, Download, ShieldAlert, RotateCcw, ListChecks } from 'lucide-react';
+import { Plus, Trash2, Cpu, RefreshCw, ChevronUp, ChevronDown, Play, Sword, Zap, User, Copy, Pencil, Check, X, Download, ShieldAlert, RotateCcw, ListChecks, Shuffle } from 'lucide-react';
 import { db } from './firebase';
 import { doc, getDoc, onSnapshot, setDoc } from 'firebase/firestore';
 import cardManifest from './cardManifest.json';
@@ -1293,10 +1293,15 @@ function App() {
     });
   };
 
-  const startIniciativa = () => {
+  const drawAiCards = () => {
     const updatedMechs = generateAllCards(mechs);
     const sorted = [...updatedMechs].sort((a, b) => (a.movInit || 0) - (b.movInit || 0));
     setMechs(sorted);
+    setActiveMechIndex(0);
+  };
+
+  const startIniciativa = () => {
+    cancelEditMechName();
     setCurrentPhase('iniciativa');
   };
 
@@ -2612,6 +2617,20 @@ function App() {
                   </div>
                 ) : (
                   <>
+                    {currentPhase === 'iniciativa' && (
+                      <div className="initiative-toolbar">
+                        <button
+                          type="button"
+                          className="primary-btn draw-cards-btn"
+                          onClick={drawAiCards}
+                          disabled={mechs.length === 0}
+                          title="Robar nuevas cartas de IA para todos los mechs"
+                        >
+                          <Shuffle size={18} />
+                          Robar cartas de IA
+                        </button>
+                      </div>
+                    )}
                     {currentPhase === 'recibir-dano' && (
                       <div className="damage-toolbar">
                         <div className="damage-toolbar-info">
