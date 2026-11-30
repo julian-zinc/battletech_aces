@@ -152,6 +152,7 @@ function App() {
   const [newAbilities, setNewAbilities] = useState(() => localStorage.getItem('aces_newAbilities') || '');
   const [newArmor, setNewArmor] = useState(() => localStorage.getItem('aces_newArmor') || '');
   const [newStructure, setNewStructure] = useState(() => localStorage.getItem('aces_newStructure') || '');
+  const [newSize, setNewSize] = useState(() => localStorage.getItem('aces_newSize') || '');
   const [currentPhase, setCurrentPhase] = useState(() => {
     return localStorage.getItem('aces_currentPhase') || 'mantenimiento';
   });
@@ -273,6 +274,14 @@ function App() {
   useEffect(() => {
     localStorage.setItem('aces_newArmor', newArmor);
   }, [newArmor]);
+
+  useEffect(() => {
+    localStorage.setItem('aces_newStructure', newStructure);
+  }, [newStructure]);
+
+  useEffect(() => {
+    localStorage.setItem('aces_newSize', newSize);
+  }, [newSize]);
 
   useEffect(() => {
     localStorage.setItem('aces_newStructure', newStructure);
@@ -566,6 +575,14 @@ function App() {
     setNewTMM(calculateTMM(val));
   };
 
+  const getMechSize = (mech) => {
+    const parsed = parseInt(mech?.size, 10);
+    if (!Number.isNaN(parsed)) return Math.max(0, parsed);
+    const dbEntry = mechsDB.find(m => m.name === (mech?.baseName || mech?.name));
+    const fallback = parseInt(dbEntry?.size, 10);
+    return Number.isNaN(fallback) ? 0 : Math.max(0, fallback);
+  };
+
   const getMechVital = (mech, field) => {
     const val = mech?.[field];
     if (val && typeof val === 'object') {
@@ -607,6 +624,8 @@ function App() {
     const maxArmor = Number.isNaN(parsedArmor) ? 0 : Math.max(0, parsedArmor);
     const parsedStructure = parseInt(newStructure, 10);
     const maxStructure = Number.isNaN(parsedStructure) ? 0 : Math.max(0, parsedStructure);
+    const parsedSize = parseInt(newSize, 10);
+    const sizeVal = Number.isNaN(parsedSize) ? 0 : Math.max(0, parsedSize);
 
     updatedMechs.push({
       id: Date.now(),
@@ -618,6 +637,7 @@ function App() {
       heat: 0,
       move: newMove,
       tmm: parseInt(newTMM) || 0,
+      size: sizeVal,
       damage: { ...newDmg },
       armor: { current: maxArmor, max: maxArmor },
       structure: { current: maxStructure, max: maxStructure },
@@ -638,6 +658,7 @@ function App() {
     setNewDmg({ S: '0', M: '0', L: '0' });
     setNewArmor('');
     setNewStructure('');
+    setNewSize('');
     setNewAbilities('');
     localStorage.removeItem('aces_newName');
     localStorage.removeItem('aces_newOV');
@@ -646,6 +667,7 @@ function App() {
     localStorage.removeItem('aces_newDmg');
     localStorage.removeItem('aces_newArmor');
     localStorage.removeItem('aces_newStructure');
+    localStorage.removeItem('aces_newSize');
     localStorage.removeItem('aces_newAbilities');
   };
 
@@ -834,8 +856,11 @@ function App() {
 
     const isDmgCritical = hasEngineCrit || hasFireControlCrit || hasWeaponsCrit;
 
+    const mechSize = getMechSize(mech);
+
     return (
       <>
+        <span className="stat-badge" title="Size (SZ)">SZ: {mechSize}</span>
         <span className="stat-badge">OV: {mech.ov || 0}</span>
         <span className={`stat-badge ${hasMpCrit ? 'stat-critical' : isMoveModified ? 'stat-modified' : ''}`}>
           {hasMpCrit && <span>🦵</span>}
@@ -1949,6 +1974,7 @@ function App() {
                         setNewDmg(found.damage || { S: '0', M: '0', L: '0' });
                         setNewArmor(found.armor ?? '');
                         setNewStructure(found.structure ?? '');
+                        setNewSize(found.size ?? '');
                         setNewAbilities(found.abilities || '');
                         const roleLower = (found.role || '').toLowerCase();
                         const moveLower = (found.move || '').toLowerCase();
@@ -2044,6 +2070,10 @@ function App() {
                   <div className="input-group">
                     <label style={{ textAlign: 'center' }}>S</label>
                     <input type="number" placeholder="S" min="0" value={newStructure} onChange={(e) => setNewStructure(e.target.value)} style={{ width: '50px', textAlign: 'center' }} title="Estructura máxima (S)" autoComplete="off" />
+                  </div>
+                  <div className="input-group">
+                    <label style={{ textAlign: 'center' }}>SZ</label>
+                    <input type="number" placeholder="SZ" min="0" value={newSize} onChange={(e) => setNewSize(e.target.value)} style={{ width: '50px', textAlign: 'center' }} title="Tamaño (SZ)" autoComplete="off" />
                   </div>
                 </div>
 
