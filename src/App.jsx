@@ -226,6 +226,7 @@ function App() {
   const [isLoadingImportCampaign, setIsLoadingImportCampaign] = useState(false);
   const [importCampaignError, setImportCampaignError] = useState('');
   const [importHasLoaded, setImportHasLoaded] = useState(false);
+  const [importBudget, setImportBudget] = useState('');
   const [editingCampaignMechId, setEditingCampaignMechId] = useState(null);
   const [editingCampaignMechPV, setEditingCampaignMechPV] = useState('');
   const [damageDrafts, setDamageDrafts] = useState(() => {
@@ -874,6 +875,7 @@ function App() {
     });
 
     setMechs(updatedMechs);
+    setImportBudget('');
     setIsImportModalOpen(false);
   };
 
@@ -2957,37 +2959,71 @@ function App() {
         </div>
       )}
 
-      {isImportModalOpen && (
+      {isImportModalOpen && (() => {
+        const importEntries = importCampaignMechs.map((cm, idx) => ({
+          cm,
+          itemKey: cm.id ?? `idx-${idx}`
+        }));
+        const availableImportMechs = importEntries.filter(e => !selectedImportIds.includes(e.itemKey));
+        const selectedImportMechs = selectedImportIds
+          .map(key => importEntries.find(e => e.itemKey === key))
+          .filter(Boolean);
+        const selectedPVTotal = selectedImportMechs.reduce((sum, e) => sum + (parseInt(e.cm.pv, 10) || 0), 0);
+        const parsedBudget = parseInt(importBudget, 10);
+        const budgetValue = Number.isNaN(parsedBudget) ? 0 : parsedBudget;
+        const availablePVs = budgetValue - selectedPVTotal;
+
+        return (
         <div className="modal-overlay" onClick={() => setIsImportModalOpen(false)}>
           <div className="modal-content import-modal-content" onClick={e => e.stopPropagation()}>
             <h3>Añadir desde Campaña</h3>
 
             <div className="import-modal-top">
-              <div className="input-group" style={{ flex: 1 }}>
-                <label htmlFor="import-campaign-code">Campaña</label>
-                <input
-                  id="import-campaign-code"
-                  type="text"
-                  placeholder="Código de campaña..."
-                  value={importCampaignCode}
-                  onChange={(e) => setImportCampaignCode(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      loadCampaignMechsForImport();
-                    }
-                  }}
-                  autoComplete="off"
-                />
+              <div className="import-top-row">
+                <div className="input-group" style={{ flex: 1 }}>
+                  <label htmlFor="import-campaign-code">Campaña</label>
+                  <input
+                    id="import-campaign-code"
+                    type="text"
+                    placeholder="Código de campaña..."
+                    value={importCampaignCode}
+                    onChange={(e) => setImportCampaignCode(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        loadCampaignMechsForImport();
+                      }
+                    }}
+                    autoComplete="off"
+                  />
+                </div>
+                <button
+                  type="button"
+                  className="primary-btn import-load-btn"
+                  onClick={loadCampaignMechsForImport}
+                  disabled={!importCampaignCode.trim() || isLoadingImportCampaign}
+                >
+                  {isLoadingImportCampaign ? 'Cargando...' : 'Cargar'}
+                </button>
               </div>
-              <button
-                type="button"
-                className="primary-btn import-load-btn"
-                onClick={loadCampaignMechsForImport}
-                disabled={!importCampaignCode.trim() || isLoadingImportCampaign}
-              >
-                {isLoadingImportCampaign ? 'Cargando...' : 'Cargar'}
-              </button>
+
+              <div className="import-budget-row">
+                <div className="input-group import-budget-group">
+                  <label htmlFor="import-budget">Budget</label>
+                  <input
+                    id="import-budget"
+                    type="text"
+                    inputMode="numeric"
+                    placeholder="0"
+                    value={importBudget}
+                    onChange={(e) => setImportBudget(e.target.value)}
+                    autoComplete="off"
+                  />
+                </div>
+                <div className={`import-available-pvs ${availablePVs < 0 ? 'negative' : ''}`}>
+                  PVs disponibles: <strong>{availablePVs}</strong>
+                </div>
+              </div>
             </div>
 
             {importCampaignError && (
@@ -3000,45 +3036,73 @@ function App() {
               ) : importCampaignMechs.length === 0 ? (
                 <p className="empty-text">Esta campaña no tiene mechs registrados.</p>
               ) : (
-                <>
-                  <div className="import-list-header">
-                    <span>Mechs disponibles ({importCampaignMechs.length})</span>
-                    <button
-                      type="button"
-                      className="import-select-all-btn"
-                      onClick={() => {
-                        const allKeys = importCampaignMechs.map((cm, idx) => cm.id ?? `idx-${idx}`);
-                        if (selectedImportIds.length === allKeys.length) {
-                          setSelectedImportIds([]);
-                        } else {
-                          setSelectedImportIds(allKeys);
-                        }
-                      }}
-                    >
-                      {selectedImportIds.length === importCampaignMechs.length ? 'Deseleccionar todos' : 'Seleccionar todos'}
-                    </button>
-                  </div>
-                  <div className="import-mech-list">
-                    {importCampaignMechs.map((cm, idx) => {
-                      const itemKey = cm.id ?? `idx-${idx}`;
-                      const isChecked = selectedImportIds.includes(itemKey);
-                      return (
-                        <label
-                          key={itemKey}
-                          className={`import-mech-item ${isChecked ? 'selected' : ''}`}
+                <div className="import-columns">
+                  <div className="import-column">
+                    <div className="import-list-header">
+                      <span>Mechs disponibles ({availableImportMechs.length})</span>
+                      {availableImportMechs.length > 0 && (
+                        <button
+                          type="button"
+                          className="import-select-all-btn"
+                          onClick={() => setSelectedImportIds(importEntries.map(e => e.itemKey))}
                         >
-                          <input
-                            type="checkbox"
-                            checked={isChecked}
-                            onChange={() => toggleImportSelection(itemKey)}
-                          />
-                          <span className="import-mech-name">{cm.name}</span>
-                          <span className="import-mech-pv">{cm.pv} PV</span>
-                        </label>
-                      );
-                    })}
+                          Añadir todos
+                        </button>
+                      )}
+                    </div>
+                    <div className="import-mech-list">
+                      {availableImportMechs.length === 0 ? (
+                        <p className="empty-text">Todos seleccionados</p>
+                      ) : (
+                        availableImportMechs.map(({ cm, itemKey }) => (
+                          <button
+                            key={itemKey}
+                            type="button"
+                            className="import-mech-item"
+                            onClick={() => toggleImportSelection(itemKey)}
+                            title="Pulsar para añadir"
+                          >
+                            <span className="import-mech-name">{cm.name}</span>
+                            <span className="import-mech-pv">{cm.pv} PV</span>
+                          </button>
+                        ))
+                      )}
+                    </div>
                   </div>
-                </>
+
+                  <div className="import-column">
+                    <div className="import-list-header">
+                      <span>Mechs añadidos ({selectedImportMechs.length})</span>
+                      {selectedImportMechs.length > 0 && (
+                        <button
+                          type="button"
+                          className="import-select-all-btn"
+                          onClick={() => setSelectedImportIds([])}
+                        >
+                          Quitar todos
+                        </button>
+                      )}
+                    </div>
+                    <div className="import-mech-list">
+                      {selectedImportMechs.length === 0 ? (
+                        <p className="empty-text">Pulsa un mech para añadirlo</p>
+                      ) : (
+                        selectedImportMechs.map(({ cm, itemKey }) => (
+                          <button
+                            key={itemKey}
+                            type="button"
+                            className="import-mech-item selected"
+                            onClick={() => toggleImportSelection(itemKey)}
+                            title="Pulsar para quitar"
+                          >
+                            <span className="import-mech-name">{cm.name}</span>
+                            <span className="import-mech-pv">{cm.pv} PV</span>
+                          </button>
+                        ))
+                      )}
+                    </div>
+                  </div>
+                </div>
               )}
             </div>
 
@@ -3057,7 +3121,8 @@ function App() {
             </div>
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {selectedAbility && (
         <div className="ability-modal-overlay" onClick={() => setSelectedAbility(null)}>
