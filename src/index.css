@@ -1532,21 +1532,80 @@ main {
   margin-right: 1rem;
 }
 
+.mech-campaign-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex-shrink: 0;
+}
+
+.edit-btn-mini,
+.save-btn-mini,
+.cancel-btn-mini,
 .delete-btn-mini {
   background: none;
   border: none;
-  color: #ef4444;
   cursor: pointer;
-  opacity: 0.6;
+  opacity: 0.7;
   padding: 4px;
   display: flex;
   align-items: center;
+  border-radius: 4px;
+  transition: all 0.15s ease;
 }
 
+.edit-btn-mini {
+  color: var(--primary);
+}
+
+.edit-btn-mini:hover {
+  opacity: 1;
+  background: rgba(245, 158, 11, 0.12);
+}
+
+.save-btn-mini {
+  color: #22c55e;
+}
+
+.save-btn-mini:hover {
+  opacity: 1;
+  background: rgba(34, 197, 94, 0.12);
+}
+
+.cancel-btn-mini,
+.delete-btn-mini {
+  color: #ef4444;
+}
+
+.cancel-btn-mini:hover,
 .delete-btn-mini:hover {
   opacity: 1;
   background: rgba(239, 68, 68, 0.1);
-  border-radius: 4px;
+}
+
+.mech-pv-edit-form {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin-left: auto;
+  margin-right: 0.5rem;
+}
+
+.mech-pv-edit-input {
+  width: 60px;
+  padding: 0.2rem 0.35rem;
+  font-size: 0.85rem;
+  text-align: center;
+  border-radius: 6px;
+  border: 1px solid var(--primary);
+  background: rgba(15, 23, 42, 0.9);
+  color: var(--text-main);
+}
+
+.mech-pv-suffix {
+  color: var(--primary);
+  font-weight: 700;
+  font-size: 0.8rem;
 }
 
 /* Pilot Card */
@@ -1849,6 +1908,133 @@ main {
   font-size: 0.8rem;
   font-weight: 700;
   color: var(--primary);
+}
+
+/* Recibir Daño Toolbar & Modals */
+.damage-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 1rem;
+  background: var(--bg-card);
+  backdrop-filter: blur(16px);
+  border: 1px solid rgba(245, 158, 11, 0.4);
+  border-radius: 16px;
+  padding: 1rem 1.25rem;
+  margin-bottom: 1.5rem;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.25);
+}
+
+.damage-toolbar-info {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  color: var(--primary);
+}
+
+.damage-toolbar-info > div {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.damage-toolbar-info strong {
+  font-size: 1rem;
+  color: var(--text-main);
+}
+
+.damage-toolbar-info span {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.damage-toolbar-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+}
+
+.damage-toolbar-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  border: 1px solid var(--glass-border);
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.damage-toolbar-actions button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.damage-changes-btn {
+  border-color: rgba(56, 189, 248, 0.4) !important;
+  color: var(--accent) !important;
+  background: rgba(56, 189, 248, 0.12) !important;
+}
+
+.damage-changes-btn:hover:not(:disabled) {
+  background: rgba(56, 189, 248, 0.24) !important;
+}
+
+.damage-undo-btn {
+  border-color: rgba(239, 68, 68, 0.4) !important;
+  color: #f87171 !important;
+  background: rgba(239, 68, 68, 0.12) !important;
+}
+
+.damage-undo-btn:hover:not(:disabled) {
+  background: rgba(239, 68, 68, 0.24) !important;
+}
+
+.damage-apply-btn {
+  border-color: var(--primary) !important;
+}
+
+.mech-card-view.has-pending-damage {
+  border-color: rgba(245, 158, 11, 0.75);
+  box-shadow: 0 0 18px rgba(245, 158, 11, 0.2);
+}
+
+.damage-changes-modal {
+  max-width: 540px;
+}
+
+.damage-changes-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  max-height: 360px;
+  overflow-y: auto;
+  padding-right: 0.25rem;
+}
+
+.damage-change-card {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--glass-border);
+  border-radius: 12px;
+  padding: 0.85rem 1rem;
+}
+
+.damage-change-mech-name {
+  font-weight: 700;
+  font-size: 0.95rem;
+  color: var(--text-main);
+  margin-bottom: 0.45rem;
+}
+
+.damage-change-items {
+  list-style: disc;
+  padding-left: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.85rem;
+  color: var(--text-muted);
 }
 
 .add-mech-campaign {

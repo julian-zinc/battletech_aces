@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Plus, Trash2, Cpu, RefreshCw, ChevronUp, ChevronDown, Play, Sword, Zap, User, Copy, Pencil, Check, X, Download } from 'lucide-react';
+import { Plus, Trash2, Cpu, RefreshCw, ChevronUp, ChevronDown, Play, Sword, Zap, User, Copy, Pencil, Check, X, Download, ShieldAlert, RotateCcw, ListChecks } from 'lucide-react';
 import { db } from './firebase';
 import { doc, getDoc, onSnapshot, setDoc } from 'firebase/firestore';
 import cardManifest from './cardManifest.json';
@@ -226,6 +226,18 @@ function App() {
   const [isLoadingImportCampaign, setIsLoadingImportCampaign] = useState(false);
   const [importCampaignError, setImportCampaignError] = useState('');
   const [importHasLoaded, setImportHasLoaded] = useState(false);
+  const [editingCampaignMechId, setEditingCampaignMechId] = useState(null);
+  const [editingCampaignMechPV, setEditingCampaignMechPV] = useState('');
+  const [damageDrafts, setDamageDrafts] = useState(() => {
+    try {
+      const saved = localStorage.getItem('aces_damageDrafts');
+      return saved ? JSON.parse(saved) : {};
+    } catch (e) {
+      return {};
+    }
+  });
+  const [isApplyDamageConfirmOpen, setIsApplyDamageConfirmOpen] = useState(false);
+  const [isDamageChangesModalOpen, setIsDamageChangesModalOpen] = useState(false);
 
   // Sync ACES IA state to localStorage
   useEffect(() => {
@@ -242,6 +254,10 @@ function App() {
       setCurrentPhase('mantenimiento');
     }
   }, [isAiEnabled, currentPhase]);
+
+  useEffect(() => {
+    localStorage.setItem('aces_damageDrafts', JSON.stringify(damageDrafts));
+  }, [damageDrafts]);
 
   useEffect(() => {
     localStorage.setItem('aces_currentPhase', currentPhase);
@@ -892,6 +908,103 @@ function App() {
     setMechs(updatedMechs);
   };
 
+  const getDamageViewMech = (mech) => {
+    const draft = damageDrafts[mech.id];
+    return draft ? { ...mech, ...draft } : mech;
+  };
+
+  const applyMechEdit = (id, updater, useDraft = currentPhase === 'recibir-dano') => {
+    if (useDraft) {
+      const baseMech = mechs.find(m => m.id === id);
+      if (!baseMech) return;
+      const currentView = getDamageViewMech(baseMech);
+      const updated = updater(currentView);
+      setDamageDrafts(prev => ({
+        ...prev,
+        [id]: {
+          heat: updated.heat,
+          armor: updated.armor,
+          structure: updated.structure,
+          criticalHits: updated.criticalHits,
+          customName: updated.customName
+        }
+      }));
+    } else {
+      setMechs(prev => prev.map(m => (m.id === id ? updater(m) : m)));
+    }
+  };
+
+  const pendingDamageChanges = React.useMemo(() => {
+    const changes = [];
+    for (const baseMech of mechs) {
+      const draft = damageDrafts[baseMech.id];
+      if (!draft) continue;
+      const draftMech = { ...baseMech, ...draft };
+      const diffs = [];
+
+      const baseName = getMechRawDisplayName(baseMech);
+      const draftName = getMechRawDisplayName(draftMech);
+      if (baseName !== draftName) {
+        diffs.push(`Nombre: ${baseName} → ${draftName}`);
+      }
+
+      const baseArmor = getMechVital(baseMech, 'armor');
+      const draftArmor = getMechVital(draftMech, 'armor');
+      if (baseArmor.current !== draftArmor.current) {
+        diffs.push(`Armadura (A): ${baseArmor.current}/${baseArmor.max} → ${draftArmor.current}/${draftArmor.max}`);
+      }
+
+      const baseStruct = getMechVital(baseMech, 'structure');
+      const draftStruct = getMechVital(draftMech, 'structure');
+      if (baseStruct.current !== draftStruct.current) {
+        diffs.push(`Estructura (S): ${baseStruct.current}/${baseStruct.max} → ${draftStruct.current}/${draftStruct.max}`);
+      }
+
+      const baseHeat = baseMech.heat || 0;
+      const draftHeat = draftMech.heat || 0;
+      if (baseHeat !== draftHeat) {
+        diffs.push(`Heat: ${baseHeat}/4 → ${draftHeat}/4`);
+      }
+
+      const baseCrits = getCriticalHits(baseMech);
+      const draftCrits = getCriticalHits(draftMech);
+      for (const def of CRITICAL_HIT_DEFS) {
+        const bArr = baseCrits[def.key];
+        const dArr = draftCrits[def.key];
+        const changed = bArr.some((val, idx) => val !== dArr[idx]);
+        if (changed) {
+          const bCount = bArr.filter(Boolean).length;
+          const dCount = dArr.filter(Boolean).length;
+          if (bCount !== dCount) {
+            diffs.push(`${def.emoji} ${def.label}: ${bCount} → ${dCount}`);
+          } else {
+            diffs.push(`${def.emoji} ${def.label}: casillas modificadas (${dCount})`);
+          }
+        }
+      }
+
+      if (diffs.length > 0) {
+        changes.push({ id: baseMech.id, mech: baseMech, diffs });
+      }
+    }
+    return changes;
+  }, [mechs, damageDrafts]);
+
+  const confirmApplyDamage = () => {
+    setMechs(prev => prev.map(m => {
+      const draft = damageDrafts[m.id];
+      return draft ? { ...m, ...draft } : m;
+    }));
+    setDamageDrafts({});
+    setIsApplyDamageConfirmOpen(false);
+    cancelEditMechName();
+  };
+
+  const discardDamageDrafts = () => {
+    setDamageDrafts({});
+    cancelEditMechName();
+  };
+
   const startEditMechName = (mech) => {
     setEditingMechId(mech.id);
     setEditingMechName(getMechRawDisplayName(mech));
@@ -908,7 +1021,7 @@ function App() {
       cancelEditMechName();
       return;
     }
-    setMechs(mechs.map(m => (m.id === id ? { ...m, customName: trimmed } : m)));
+    applyMechEdit(id, m => ({ ...m, customName: trimmed }));
     cancelEditMechName();
   };
 
@@ -918,6 +1031,12 @@ function App() {
 
   const executeRemoveMech = (id) => {
     setMechs(mechs.filter(m => m.id !== id));
+    setDamageDrafts(prev => {
+      if (!prev[id]) return prev;
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
     setDeletionPrompt(null);
   };
 
@@ -927,33 +1046,30 @@ function App() {
 
   const executeRemoveAllMechs = () => {
     setMechs([]);
+    setDamageDrafts({});
     setActiveMechIndex(0);
     setCurrentPhase('mantenimiento');
     setDeletionPrompt(null);
   };
 
   const adjustHeat = (id, delta) => {
-    setMechs(mechs.map(m => {
-      if (m.id === id) {
-        let newHeat = (m.heat || 0) + delta;
-        if (newHeat < 0) newHeat = 0;
-        if (newHeat > 4) newHeat = 4;
-        return { ...m, heat: newHeat };
-      }
-      return m;
-    }));
+    applyMechEdit(id, m => {
+      let newHeat = (m.heat || 0) + delta;
+      if (newHeat < 0) newHeat = 0;
+      if (newHeat > 4) newHeat = 4;
+      return { ...m, heat: newHeat };
+    });
   };
 
   const adjustMechVital = (id, field, delta) => {
-    setMechs(mechs.map(m => {
-      if (m.id !== id) return m;
+    applyMechEdit(id, m => {
       const { current, max } = getMechVital(m, field);
       const nextCurrent = Math.min(max, Math.max(0, current + delta));
       return {
         ...m,
         [field]: { current: nextCurrent, max }
       };
-    }));
+    });
   };
 
   const renderVitalBadge = (mech, field, label, title, showControls) => {
@@ -985,8 +1101,7 @@ function App() {
   };
 
   const toggleCriticalHit = (id, key, index) => {
-    setMechs(mechs.map(m => {
-      if (m.id !== id) return m;
+    applyMechEdit(id, m => {
       const crits = getCriticalHits(m);
       const updatedArr = [...crits[key]];
       updatedArr[index] = !updatedArr[index];
@@ -997,7 +1112,7 @@ function App() {
           [key]: updatedArr
         }
       };
-    }));
+    });
   };
 
   const renderHeatBadge = (mech, showControls) => {
@@ -1405,6 +1520,24 @@ function App() {
     setDeletionPrompt(null);
   };
 
+  const startEditCampaignMechPV = (mech) => {
+    setEditingCampaignMechId(mech.id);
+    setEditingCampaignMechPV(mech.pv !== undefined ? String(mech.pv) : '0');
+  };
+
+  const cancelEditCampaignMechPV = () => {
+    setEditingCampaignMechId(null);
+    setEditingCampaignMechPV('');
+  };
+
+  const saveCampaignMechPV = (id) => {
+    const parsedPV = parseInt(editingCampaignMechPV, 10);
+    const nextPV = Number.isNaN(parsedPV) ? 0 : Math.max(0, parsedPV);
+    const updated = campaignMechsList.map(m => (m.id == id ? { ...m, pv: nextPV } : m));
+    syncToFirebase({ mechs: updated });
+    cancelEditCampaignMechPV();
+  };
+
   const addMission = () => {
     if (!newMission.name) return;
 
@@ -1642,10 +1775,54 @@ function App() {
                 campaignMechsList.map(m => (
                   <div key={m.id} className="mech-campaign-card">
                     <span className="mech-name">{m.name}</span>
-                    <span className="mech-pv">{m.pv} PV</span>
-                    <button className="delete-btn-mini" onClick={() => removeCampaignMech(m.id, m.name)}>
-                      <Trash2 size={14} />
-                    </button>
+                    {editingCampaignMechId === m.id ? (
+                      <form
+                        className="mech-pv-edit-form"
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          saveCampaignMechPV(m.id);
+                        }}
+                      >
+                        <input
+                          type="number"
+                          min="0"
+                          value={editingCampaignMechPV}
+                          onChange={(e) => setEditingCampaignMechPV(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Escape') cancelEditCampaignMechPV();
+                          }}
+                          className="mech-pv-edit-input"
+                          autoFocus
+                        />
+                        <span className="mech-pv-suffix">PV</span>
+                        <button type="submit" className="save-btn-mini" title="Guardar PV">
+                          <Check size={14} />
+                        </button>
+                        <button type="button" className="cancel-btn-mini" onClick={cancelEditCampaignMechPV} title="Cancelar">
+                          <X size={14} />
+                        </button>
+                      </form>
+                    ) : (
+                      <span className="mech-pv">{m.pv} PV</span>
+                    )}
+                    <div className="mech-campaign-actions">
+                      <button
+                        type="button"
+                        className="edit-btn-mini"
+                        onClick={() => startEditCampaignMechPV(m)}
+                        title="Editar PV"
+                      >
+                        <Pencil size={14} />
+                      </button>
+                      <button
+                        type="button"
+                        className="delete-btn-mini"
+                        onClick={() => removeCampaignMech(m.id, m.name)}
+                        title="Eliminar Mech"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
                   </div>
                 ))
               )}
@@ -2184,6 +2361,16 @@ function App() {
                   >
                     <Sword size={18} /> Combate
                   </button>
+                  <button
+                    className={`phase-btn ${currentPhase === 'recibir-dano' ? 'active' : ''}`}
+                    onClick={() => {
+                      cancelEditMechName();
+                      setCurrentPhase('recibir-dano');
+                    }}
+                    disabled={mechs.length === 0}
+                  >
+                    <ShieldAlert size={18} /> Recibir daño
+                  </button>
                 </>
               )}
             </div>
@@ -2331,10 +2518,10 @@ function App() {
         </div>
       </header>
 
-      <main className={currentSection === 'campana' ? 'campana-main' : (!isAiEnabled ? 'no-commander-main' : '')}>
+      <main className={currentSection === 'campana' ? 'campana-main' : ((!isAiEnabled || currentPhase === 'recibir-dano') ? 'no-commander-main' : '')}>
         {currentSection === 'aces-ia' ? (
           <>
-            {currentPhase === 'mantenimiento' && visibleMechs.length === 0 ? (
+            {(currentPhase === 'mantenimiento' || currentPhase === 'recibir-dano') && visibleMechs.length === 0 ? (
               <div className="empty-state">
                 <p>No hay mechs añadidos. ¡Crea uno para empezar!</p>
               </div>
@@ -2424,21 +2611,64 @@ function App() {
                     </div>
                   </div>
                 ) : (
-                  <div className={`mechs-grid ${currentPhase}`}>
+                  <>
+                    {currentPhase === 'recibir-dano' && (
+                      <div className="damage-toolbar">
+                        <div className="damage-toolbar-info">
+                          <ShieldAlert size={20} />
+                          <div>
+                            <strong>Recibir daño</strong>
+                            <span>Los cambios no se aplicarán hasta pulsar &quot;Aplicar daños&quot;.</span>
+                          </div>
+                        </div>
+                        <div className="damage-toolbar-actions">
+                          <button
+                            type="button"
+                            className="secondary-btn damage-changes-btn"
+                            onClick={() => setIsDamageChangesModalOpen(true)}
+                          >
+                            <ListChecks size={18} />
+                            Cambios ({pendingDamageChanges.length})
+                          </button>
+                          <button
+                            type="button"
+                            className="secondary-btn damage-undo-btn"
+                            onClick={discardDamageDrafts}
+                            disabled={pendingDamageChanges.length === 0}
+                          >
+                            <RotateCcw size={18} />
+                            Deshacer
+                          </button>
+                          <button
+                            type="button"
+                            className="primary-btn damage-apply-btn"
+                            onClick={() => setIsApplyDamageConfirmOpen(true)}
+                            disabled={pendingDamageChanges.length === 0}
+                          >
+                            <Check size={18} />
+                            Aplicar daños
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  <div className={`mechs-grid ${currentPhase === 'recibir-dano' ? 'mantenimiento' : currentPhase}`}>
                     {visibleMechs.map((mech, index) => {
-                      const mechImg = currentPhase === 'mantenimiento'
-                        ? mechsDB.find(m => m.name === (mech.baseName || mech.name))?.imagelink
+                      const isMaintenanceLike = currentPhase === 'mantenimiento' || currentPhase === 'recibir-dano';
+                      const viewMech = currentPhase === 'recibir-dano' ? getDamageViewMech(mech) : mech;
+                      const hasPendingDamage = currentPhase === 'recibir-dano' && pendingDamageChanges.some(c => c.id === mech.id);
+                      const mechImg = isMaintenanceLike
+                        ? mechsDB.find(m => m.name === (viewMech.baseName || viewMech.name))?.imagelink
                         : null;
                       return (
                       <div
                         key={mech.id}
-                        className={`mech-card-view ${currentPhase}`}
+                        className={`mech-card-view ${isMaintenanceLike ? 'mantenimiento' : currentPhase} ${hasPendingDamage ? 'has-pending-damage' : ''}`}
                         draggable={currentPhase === 'iniciativa'}
                         onDragStart={(e) => onDragStart(e, index)}
                         onDragOver={(e) => onDragOver(e, index)}
                         onDrop={(e) => onDrop(e, index)}
                       >
-                        {currentPhase === 'mantenimiento' && mechImg && (
+                        {isMaintenanceLike && mechImg && (
                           <img
                             src={mechImg}
                             alt=""
@@ -2457,7 +2687,7 @@ function App() {
                               </button>
                             </div>
                           )}
-                          {currentPhase !== 'mantenimiento' && (
+                          {!isMaintenanceLike && (
                             <div className={`card-display-${currentPhase}`}>
                               {mech.currentCard ? (
                                 <img
@@ -2473,12 +2703,12 @@ function App() {
 
                           <div className="mech-info">
                             <div className="mech-title-row">
-                              {currentPhase === 'mantenimiento' && editingMechId === mech.id ? (
+                              {isMaintenanceLike && editingMechId === viewMech.id ? (
                                 <form
                                   className="mech-name-edit-form"
                                   onSubmit={(e) => {
                                     e.preventDefault();
-                                    saveMechName(mech.id);
+                                    saveMechName(viewMech.id);
                                   }}
                                 >
                                   <input
@@ -2500,53 +2730,57 @@ function App() {
                                   </button>
                                 </form>
                               ) : (
-                                <h2><MechDisplayName mech={mech} /></h2>
+                                <h2><MechDisplayName mech={viewMech} /></h2>
                               )}
-                              {currentPhase === 'mantenimiento' && (
+                              {isMaintenanceLike && (
                                 <div className="mech-actions">
                                   <button
                                     type="button"
                                     className="edit-btn"
-                                    onClick={() => startEditMechName(mech)}
+                                    onClick={() => startEditMechName(viewMech)}
                                     title="Editar nombre"
                                   >
                                     <Pencil size={18} />
                                   </button>
-                                  <button
-                                    type="button"
-                                    className="copy-btn"
-                                    onClick={() => copyMech(mech)}
-                                    title="Copiar Mech"
-                                  >
-                                    <Copy size={18} />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="remove-btn"
-                                    onClick={() => removeMech(mech.id, getMechRawDisplayName(mech))}
-                                    title="Eliminar Mech"
-                                  >
-                                    <Trash2 size={18} />
-                                  </button>
+                                  {currentPhase === 'mantenimiento' && (
+                                    <>
+                                      <button
+                                        type="button"
+                                        className="copy-btn"
+                                        onClick={() => copyMech(mech)}
+                                        title="Copiar Mech"
+                                      >
+                                        <Copy size={18} />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        className="remove-btn"
+                                        onClick={() => removeMech(mech.id, getMechRawDisplayName(mech))}
+                                        title="Eliminar Mech"
+                                      >
+                                        <Trash2 size={18} />
+                                      </button>
+                                    </>
+                                  )}
                                 </div>
                               )}
                             </div>
-                            {currentPhase === 'mantenimiento' && (
+                            {isMaintenanceLike && (
                               <>
-                                <span className="mech-type">{mech.type}</span>
+                                <span className="mech-type">{viewMech.type}</span>
                                 <div className="grid-stats">
                                   <div className="stats-controls-row">
-                                    {renderHeatBadge(mech, true)}
-                                    {renderVitalBadge(mech, 'armor', 'A', 'Armadura (Actual / Máxima)', true)}
-                                    {renderVitalBadge(mech, 'structure', 'S', 'Estructura (Actual / Máxima)', true)}
+                                    {renderHeatBadge(viewMech, true)}
+                                    {renderVitalBadge(viewMech, 'armor', 'A', 'Armadura (Actual / Máxima)', true)}
+                                    {renderVitalBadge(viewMech, 'structure', 'S', 'Estructura (Actual / Máxima)', true)}
                                   </div>
                                   <div className="stats-core-row">
-                                    {renderCoreStats(mech)}
+                                    {renderCoreStats(viewMech)}
                                   </div>
                                 </div>
-                                {renderCriticalMessages(mech)}
-                                {renderAbilities(mech)}
-                                {renderCriticalHits(mech)}
+                                {renderCriticalMessages(viewMech)}
+                                {renderAbilities(viewMech)}
+                                {renderCriticalHits(viewMech)}
                               </>
                             )}
                           </div>
@@ -2568,11 +2802,12 @@ function App() {
                       );
                     })}
                   </div>
+                  </>
                 )}
               </div>
             )}
 
-            {isAiEnabled && (
+            {isAiEnabled && currentPhase !== 'recibir-dano' && (
               <div className="commander-sidebar">
                 <div className="commander-persistent-card">
                   <h3>COMANDANTE</h3>
@@ -2612,6 +2847,63 @@ function App() {
           )
         )}
       </main>
+
+      {isApplyDamageConfirmOpen && (
+        <div className="modal-overlay" onClick={() => setIsApplyDamageConfirmOpen(false)}>
+          <div className="modal-content modal-confirm" onClick={e => e.stopPropagation()} style={{ maxWidth: '430px', textAlign: 'center' }}>
+            <div className="confirm-icon" style={{ color: 'var(--primary)', marginBottom: '1rem' }}>
+              <ShieldAlert size={48} />
+            </div>
+            <h3>Confirmar aplicación de daños</h3>
+            <p style={{ marginBottom: '1.5rem', lineHeight: '1.5' }}>
+              ¿Estás seguro de que quieres aplicar los cambios pendientes en <strong>{pendingDamageChanges.length}</strong> {pendingDamageChanges.length === 1 ? 'mech' : 'mechs'}?
+              <br /><br />
+              <span style={{ fontSize: '0.8rem', opacity: 0.8 }}>
+                Una vez aplicados, los cambios serán definitivos y solo podrán modificarse manualmente en Mantenimiento.
+              </span>
+            </p>
+            <div className="modal-actions" style={{ justifyContent: 'center', gap: '1rem' }}>
+              <button type="button" className="secondary-btn" onClick={() => setIsApplyDamageConfirmOpen(false)}>
+                Cancelar
+              </button>
+              <button type="button" className="primary-btn" onClick={confirmApplyDamage}>
+                Aplicar daños
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {isDamageChangesModalOpen && (
+        <div className="modal-overlay" onClick={() => setIsDamageChangesModalOpen(false)}>
+          <div className="modal-content damage-changes-modal" onClick={e => e.stopPropagation()}>
+            <h3>Cambios pendientes ({pendingDamageChanges.length})</h3>
+            {pendingDamageChanges.length === 0 ? (
+              <p className="empty-text">No hay cambios pendientes por aplicar.</p>
+            ) : (
+              <div className="damage-changes-list">
+                {pendingDamageChanges.map(item => (
+                  <div key={item.id} className="damage-change-card">
+                    <div className="damage-change-mech-name">
+                      <MechDisplayName mech={item.mech} />
+                    </div>
+                    <ul className="damage-change-items">
+                      {item.diffs.map((diff, i) => (
+                        <li key={i}>{diff}</li>
+                      ))}
+                    </ul>
+                  </div>
+                ))}
+              </div>
+            )}
+            <div className="modal-actions">
+              <button type="button" className="primary-btn" onClick={() => setIsDamageChangesModalOpen(false)}>
+                Cerrar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {isImportModalOpen && (
         <div className="modal-overlay" onClick={() => setIsImportModalOpen(false)}>
