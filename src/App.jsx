@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { Plus, Trash2, Cpu, RefreshCw, ChevronUp, ChevronDown, Play, Sword, Zap, User, Copy, Pencil, Check, X } from 'lucide-react';
+import { Plus, Trash2, Cpu, RefreshCw, ChevronUp, ChevronDown, Play, Sword, Zap, User, Copy, Pencil, Check, X, Download } from 'lucide-react';
 import { db } from './firebase';
-import { doc, onSnapshot, setDoc } from 'firebase/firestore';
+import { doc, getDoc, onSnapshot, setDoc } from 'firebase/firestore';
 import cardManifest from './cardManifest.json';
 import mechsDB from './mechsDB.json';
 import specialDB from './specialDB.json';
@@ -218,6 +218,14 @@ function App() {
   const [editingMechId, setEditingMechId] = useState(null);
   const [editingMechName, setEditingMechName] = useState('');
   const [useHexMove, setUseHexMove] = useState(() => localStorage.getItem('aces_useHexMove') === 'true');
+  const [isAiEnabled, setIsAiEnabled] = useState(() => localStorage.getItem('aces_isAiEnabled') !== 'false');
+  const [isImportModalOpen, setIsImportModalOpen] = useState(false);
+  const [importCampaignCode, setImportCampaignCode] = useState('');
+  const [importCampaignMechs, setImportCampaignMechs] = useState([]);
+  const [selectedImportIds, setSelectedImportIds] = useState([]);
+  const [isLoadingImportCampaign, setIsLoadingImportCampaign] = useState(false);
+  const [importCampaignError, setImportCampaignError] = useState('');
+  const [importHasLoaded, setImportHasLoaded] = useState(false);
 
   // Sync ACES IA state to localStorage
   useEffect(() => {
@@ -227,6 +235,13 @@ function App() {
   useEffect(() => {
     localStorage.setItem('aces_useHexMove', useHexMove.toString());
   }, [useHexMove]);
+
+  useEffect(() => {
+    localStorage.setItem('aces_isAiEnabled', isAiEnabled.toString());
+    if (!isAiEnabled && currentPhase !== 'mantenimiento') {
+      setCurrentPhase('mantenimiento');
+    }
+  }, [isAiEnabled, currentPhase]);
 
   useEffect(() => {
     localStorage.setItem('aces_currentPhase', currentPhase);
@@ -635,12 +650,28 @@ function App() {
     return { current: fallbackMax, max: fallbackMax };
   };
 
-  const addMech = (e) => {
-    e.preventDefault();
-    const cleanName = newName.trim();
-    if (!cleanName) return;
+  const resolveMechTypeFromDB = (found) => {
+    if (!found) return MECH_TYPES[0];
+    const roleLower = (found.role || '').toLowerCase();
+    const moveLower = (found.move || '').toLowerCase();
 
-    let updatedMechs = [...mechs];
+    let targetRole = roleLower;
+    if ((roleLower === 'scout' || roleLower === 'striker') && moveLower.includes('h')) {
+      targetRole = `${roleLower} (hover)`;
+    } else if (roleLower === 'skirmisher' && moveLower.includes('j')) {
+      targetRole = 'skirmisher (jmps)';
+    }
+
+    return (
+      MECH_TYPES.find(t => t.toLowerCase() === targetRole) ||
+      MECH_TYPES.find(t => t.toLowerCase().startsWith(targetRole)) ||
+      MECH_TYPES[0]
+    );
+  };
+
+  const appendMechToRoster = (roster, spec, uniqueOffset = 0) => {
+    const cleanName = spec.name.trim();
+    const updatedMechs = [...roster];
     const existing = updatedMechs.filter(m => (m.baseName || m.name) === cleanName);
 
     let variantIndex = 0;
@@ -657,25 +688,27 @@ function App() {
       }
     }
 
-    const parsedArmor = parseInt(newArmor, 10);
+    const parsedArmor = parseInt(spec.armor, 10);
     const maxArmor = Number.isNaN(parsedArmor) ? 0 : Math.max(0, parsedArmor);
-    const parsedStructure = parseInt(newStructure, 10);
+    const parsedStructure = parseInt(spec.structure, 10);
     const maxStructure = Number.isNaN(parsedStructure) ? 0 : Math.max(0, parsedStructure);
-    const parsedSize = parseInt(newSize, 10);
+    const parsedSize = parseInt(spec.size, 10);
     const sizeVal = Number.isNaN(parsedSize) ? 0 : Math.max(0, parsedSize);
 
     updatedMechs.push({
-      id: Date.now(),
+      id: Date.now() + uniqueOffset + Math.random(),
       name: cleanName,
       baseName: cleanName,
       variantIndex,
-      type: newType,
-      ov: parseInt(newOV) || 0,
+      type: spec.type || MECH_TYPES[0],
+      ov: parseInt(spec.ov, 10) || 0,
       heat: 0,
-      move: newMove,
-      tmm: newTMM === '' ? 0 : (/^\d+$/.test(String(newTMM)) ? parseInt(newTMM, 10) : newTMM),
+      move: spec.move || '',
+      tmm: spec.tmm === '' || spec.tmm === undefined
+        ? 0
+        : (/^\d+$/.test(String(spec.tmm)) ? parseInt(spec.tmm, 10) : spec.tmm),
       size: sizeVal,
-      damage: { ...newDmg },
+      damage: spec.damage ? { ...spec.damage } : { S: '0', M: '0', L: '0' },
       armor: { current: maxArmor, max: maxArmor },
       structure: { current: maxStructure, max: maxStructure },
       criticalHits: {
@@ -684,9 +717,31 @@ function App() {
         mp: [false, false, false, false],
         weapons: [false, false, false, false]
       },
-      abilities: newAbilities,
+      abilities: spec.abilities || '',
       currentCard: null
     });
+
+    return updatedMechs;
+  };
+
+  const addMech = (e) => {
+    e.preventDefault();
+    const cleanName = newName.trim();
+    if (!cleanName) return;
+
+    const updatedMechs = appendMechToRoster(mechs, {
+      name: cleanName,
+      type: newType,
+      ov: newOV,
+      move: newMove,
+      tmm: newTMM,
+      size: newSize,
+      damage: newDmg,
+      armor: newArmor,
+      structure: newStructure,
+      abilities: newAbilities
+    });
+
     setMechs(updatedMechs);
     setNewName('');
     setNewOV('');
@@ -706,6 +761,103 @@ function App() {
     localStorage.removeItem('aces_newStructure');
     localStorage.removeItem('aces_newSize');
     localStorage.removeItem('aces_newAbilities');
+  };
+
+  const openImportModal = () => {
+    setImportCampaignError('');
+    setSelectedImportIds([]);
+    if (isCampaignActive && campaignCode) {
+      setImportCampaignCode(campaignCode);
+      setImportCampaignMechs([...campaignMechsList]);
+      setImportHasLoaded(true);
+    } else {
+      setImportCampaignCode('');
+      setImportCampaignMechs([]);
+      setImportHasLoaded(false);
+    }
+    setIsImportModalOpen(true);
+  };
+
+  const loadCampaignMechsForImport = async () => {
+    const code = importCampaignCode.trim().toLowerCase();
+    if (!code) return;
+
+    setIsLoadingImportCampaign(true);
+    setImportCampaignError('');
+    setSelectedImportIds([]);
+
+    if (isCampaignActive && campaignCode.toLowerCase() === code) {
+      setImportCampaignMechs([...campaignMechsList]);
+      setImportHasLoaded(true);
+      setIsLoadingImportCampaign(false);
+      return;
+    }
+
+    try {
+      const docSnap = await getDoc(doc(db, "campaigns", code));
+      if (docSnap.exists()) {
+        const data = docSnap.data();
+        setImportCampaignMechs(data.mechs || []);
+        setImportHasLoaded(true);
+      } else {
+        const cached = getCachedCampaign(code);
+        if (cached) {
+          setImportCampaignMechs(cached.mechs || []);
+          setImportHasLoaded(true);
+        } else {
+          setImportCampaignMechs([]);
+          setImportHasLoaded(false);
+          setImportCampaignError('No se encontró ninguna campaña con ese código.');
+        }
+      }
+    } catch (error) {
+      console.error("[Firebase] Error cargando campaña:", error);
+      const cached = getCachedCampaign(code);
+      if (cached) {
+        setImportCampaignMechs(cached.mechs || []);
+        setImportHasLoaded(true);
+      } else {
+        setImportCampaignMechs([]);
+        setImportHasLoaded(false);
+        setImportCampaignError('No se pudo cargar la campaña.');
+      }
+    } finally {
+      setIsLoadingImportCampaign(false);
+    }
+  };
+
+  const toggleImportSelection = (itemKey) => {
+    setSelectedImportIds(prev =>
+      prev.includes(itemKey) ? prev.filter(id => id !== itemKey) : [...prev, itemKey]
+    );
+  };
+
+  const confirmImportMechs = () => {
+    if (selectedImportIds.length === 0) return;
+
+    let updatedMechs = [...mechs];
+    importCampaignMechs.forEach((cm, idx) => {
+      const itemKey = cm.id ?? `idx-${idx}`;
+      if (!selectedImportIds.includes(itemKey)) return;
+
+      const found = mechsDB.find(m => m.name === cm.name);
+      const moveVal = found?.move || '';
+      updatedMechs = appendMechToRoster(updatedMechs, {
+        name: cm.name,
+        type: resolveMechTypeFromDB(found),
+        ov: found?.overheat || 0,
+        move: moveVal,
+        tmm: calculateTMM(moveVal),
+        size: found?.size ?? 0,
+        damage: found?.damage || { S: '0', M: '0', L: '0' },
+        armor: found?.armor ?? 0,
+        structure: found?.structure ?? 0,
+        abilities: found?.abilities || ''
+      }, idx);
+    });
+
+    setMechs(updatedMechs);
+    setIsImportModalOpen(false);
   };
 
   const copyMech = (mechToCopy) => {
@@ -1972,17 +2124,35 @@ function App() {
             </button>
           </div>
 
-          <label className={`hex-toggle ${useHexMove ? 'active' : ''}`} title="Mostrar movimiento en hexágonos">
-            <input
-              type="checkbox"
-              checked={useHexMove}
-              onChange={(e) => setUseHexMove(e.target.checked)}
-            />
-            <span className="hex-toggle-track">
-              <span className="hex-toggle-thumb" />
-            </span>
-            <span className="hex-toggle-label">Hex</span>
-          </label>
+          <div className="header-toggles">
+            <label className={`header-toggle ${useHexMove ? 'active' : ''}`} title="Mostrar movimiento en hexágonos">
+              <input
+                type="checkbox"
+                checked={useHexMove}
+                onChange={(e) => setUseHexMove(e.target.checked)}
+              />
+              <span className="header-toggle-track">
+                <span className="header-toggle-thumb" />
+              </span>
+              <span className="header-toggle-label">Hex</span>
+            </label>
+
+            <label className={`header-toggle ${isAiEnabled ? 'active' : ''}`} title="Mostrar funciones de IA y Comandante">
+              <input
+                type="checkbox"
+                checked={isAiEnabled}
+                onChange={(e) => {
+                  const next = e.target.checked;
+                  setIsAiEnabled(next);
+                  if (!next) setCurrentPhase('mantenimiento');
+                }}
+              />
+              <span className="header-toggle-track">
+                <span className="header-toggle-thumb" />
+              </span>
+              <span className="header-toggle-label">IA</span>
+            </label>
+          </div>
 
           {currentSection === 'aces-ia' && (
             <div className="phase-controls">
@@ -1992,26 +2162,30 @@ function App() {
               >
                 Mantenimiento
               </button>
-              <button
-                className={`phase-btn ${currentPhase === 'iniciativa' ? 'active' : ''}`}
-                onClick={startIniciativa}
-              >
-                <Zap size={18} /> Iniciativa
-              </button>
-              <button
-                className={`phase-btn ${currentPhase === 'movimiento' ? 'active' : ''}`}
-                onClick={startMovimiento}
-                disabled={mechs.length === 0}
-              >
-                <Play size={18} /> Movimiento
-              </button>
-              <button
-                className={`phase-btn ${currentPhase === 'combate' ? 'active' : ''}`}
-                onClick={startCombate}
-                disabled={mechs.length === 0}
-              >
-                <Sword size={18} /> Combate
-              </button>
+              {isAiEnabled && (
+                <>
+                  <button
+                    className={`phase-btn ${currentPhase === 'iniciativa' ? 'active' : ''}`}
+                    onClick={startIniciativa}
+                  >
+                    <Zap size={18} /> Iniciativa
+                  </button>
+                  <button
+                    className={`phase-btn ${currentPhase === 'movimiento' ? 'active' : ''}`}
+                    onClick={startMovimiento}
+                    disabled={mechs.length === 0}
+                  >
+                    <Play size={18} /> Movimiento
+                  </button>
+                  <button
+                    className={`phase-btn ${currentPhase === 'combate' ? 'active' : ''}`}
+                    onClick={startCombate}
+                    disabled={mechs.length === 0}
+                  >
+                    <Sword size={18} /> Combate
+                  </button>
+                </>
+              )}
             </div>
           )}
         </div>
@@ -2019,18 +2193,20 @@ function App() {
         <div className="header-right">
           {currentSection === 'aces-ia' && currentPhase === 'mantenimiento' && (
             <>
-              <div className="commander-setup">
-                <User size={18} />
-                <select value={selectedCommander} onChange={(e) => setSelectedCommander(e.target.value)}>
-                  <option value="Mechwarrior Clan Jade Falcon">Mechwarrior Clan Jade Falcon</option>
-                  <option value="StarCaptain Clan Jade Falcon">StarCaptain Clan Jade Falcon</option>
-                </select>
-                <select value={commanderCard} onChange={(e) => setCommanderCard(e.target.value)}>
-                  {["A", "B", "C", "D", "E"].map(letter => (
-                    <option key={letter} value={letter}>Carta {letter}</option>
-                  ))}
-                </select>
-              </div>
+              {isAiEnabled && (
+                <div className="commander-setup">
+                  <User size={18} />
+                  <select value={selectedCommander} onChange={(e) => setSelectedCommander(e.target.value)}>
+                    <option value="Mechwarrior Clan Jade Falcon">Mechwarrior Clan Jade Falcon</option>
+                    <option value="StarCaptain Clan Jade Falcon">StarCaptain Clan Jade Falcon</option>
+                  </select>
+                  <select value={commanderCard} onChange={(e) => setCommanderCard(e.target.value)}>
+                    {["A", "B", "C", "D", "E"].map(letter => (
+                      <option key={letter} value={letter}>Carta {letter}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
               <form className="add-mech-form" onSubmit={addMech}>
                 <div className="input-group">
@@ -2050,20 +2226,7 @@ function App() {
                         setNewStructure(found.structure ?? '');
                         setNewSize(found.size ?? '');
                         setNewAbilities(found.abilities || '');
-                        const roleLower = (found.role || '').toLowerCase();
-                        const moveLower = (found.move || '').toLowerCase();
-
-                        let targetRole = roleLower;
-                        if ((roleLower === 'scout' || roleLower === 'striker') && moveLower.includes('h')) {
-                          targetRole = `${roleLower} (hover)`;
-                        } else if (roleLower === 'skirmisher' && moveLower.includes('j')) {
-                          targetRole = 'skirmisher (jmps)';
-                        }
-
-                        const matchType = MECH_TYPES.find(t => t.toLowerCase() === targetRole) || MECH_TYPES.find(t => t.toLowerCase().startsWith(targetRole));
-                        if (matchType) {
-                          setNewType(matchType);
-                        }
+                        setNewType(resolveMechTypeFromDB(found));
                       }
                     }}
                   />
@@ -2153,6 +2316,10 @@ function App() {
                   <Plus size={18} />
                   Añadir
                 </button>
+                <button type="button" className="add-from-btn" onClick={openImportModal} title="Añadir mechs desde una campaña">
+                  <Download size={18} />
+                  Añadir desde
+                </button>
                 {mechs.length > 0 && (
                   <button type="button" className="delete-all-btn" onClick={removeAllMechs} title="Eliminar todos los mechs">
                     <Trash2 size={18} />
@@ -2164,7 +2331,7 @@ function App() {
         </div>
       </header>
 
-      <main className={currentSection === 'campana' ? 'campana-main' : ''}>
+      <main className={currentSection === 'campana' ? 'campana-main' : (!isAiEnabled ? 'no-commander-main' : '')}>
         {currentSection === 'aces-ia' ? (
           <>
             {currentPhase === 'mantenimiento' && visibleMechs.length === 0 ? (
@@ -2405,18 +2572,20 @@ function App() {
               </div>
             )}
 
-            <div className="commander-sidebar">
-              <div className="commander-persistent-card">
-                <h3>COMANDANTE</h3>
-                <div className="full-card">
-                  <img
-                    src={`${import.meta.env.BASE_URL.replace(/\/$/, "")}/assets/Commander/${selectedCommander}/${selectedCommander} ${commanderCard}.png`}
-                    alt="Commander Card"
-                  />
+            {isAiEnabled && (
+              <div className="commander-sidebar">
+                <div className="commander-persistent-card">
+                  <h3>COMANDANTE</h3>
+                  <div className="full-card">
+                    <img
+                      src={`${import.meta.env.BASE_URL.replace(/\/$/, "")}/assets/Commander/${selectedCommander}/${selectedCommander} ${commanderCard}.png`}
+                      alt="Commander Card"
+                    />
+                  </div>
+                  <div className="commander-name">{selectedCommander}</div>
                 </div>
-                <div className="commander-name">{selectedCommander}</div>
               </div>
-            </div>
+            )}
           </>
         ) : (
           isCampaignActive ? (
@@ -2443,6 +2612,108 @@ function App() {
           )
         )}
       </main>
+
+      {isImportModalOpen && (
+        <div className="modal-overlay" onClick={() => setIsImportModalOpen(false)}>
+          <div className="modal-content import-modal-content" onClick={e => e.stopPropagation()}>
+            <h3>Añadir desde Campaña</h3>
+
+            <div className="import-modal-top">
+              <div className="input-group" style={{ flex: 1 }}>
+                <label htmlFor="import-campaign-code">Campaña</label>
+                <input
+                  id="import-campaign-code"
+                  type="text"
+                  placeholder="Código de campaña..."
+                  value={importCampaignCode}
+                  onChange={(e) => setImportCampaignCode(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      loadCampaignMechsForImport();
+                    }
+                  }}
+                  autoComplete="off"
+                />
+              </div>
+              <button
+                type="button"
+                className="primary-btn import-load-btn"
+                onClick={loadCampaignMechsForImport}
+                disabled={!importCampaignCode.trim() || isLoadingImportCampaign}
+              >
+                {isLoadingImportCampaign ? 'Cargando...' : 'Cargar'}
+              </button>
+            </div>
+
+            {importCampaignError && (
+              <p className="import-error-text">{importCampaignError}</p>
+            )}
+
+            <div className="import-modal-bottom">
+              {!importHasLoaded ? (
+                <p className="empty-text">Introduce el código de una campaña y pulsa Cargar.</p>
+              ) : importCampaignMechs.length === 0 ? (
+                <p className="empty-text">Esta campaña no tiene mechs registrados.</p>
+              ) : (
+                <>
+                  <div className="import-list-header">
+                    <span>Mechs disponibles ({importCampaignMechs.length})</span>
+                    <button
+                      type="button"
+                      className="import-select-all-btn"
+                      onClick={() => {
+                        const allKeys = importCampaignMechs.map((cm, idx) => cm.id ?? `idx-${idx}`);
+                        if (selectedImportIds.length === allKeys.length) {
+                          setSelectedImportIds([]);
+                        } else {
+                          setSelectedImportIds(allKeys);
+                        }
+                      }}
+                    >
+                      {selectedImportIds.length === importCampaignMechs.length ? 'Deseleccionar todos' : 'Seleccionar todos'}
+                    </button>
+                  </div>
+                  <div className="import-mech-list">
+                    {importCampaignMechs.map((cm, idx) => {
+                      const itemKey = cm.id ?? `idx-${idx}`;
+                      const isChecked = selectedImportIds.includes(itemKey);
+                      return (
+                        <label
+                          key={itemKey}
+                          className={`import-mech-item ${isChecked ? 'selected' : ''}`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={isChecked}
+                            onChange={() => toggleImportSelection(itemKey)}
+                          />
+                          <span className="import-mech-name">{cm.name}</span>
+                          <span className="import-mech-pv">{cm.pv} PV</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
+            </div>
+
+            <div className="modal-actions">
+              <button type="button" className="secondary-btn" onClick={() => setIsImportModalOpen(false)}>
+                Cancelar
+              </button>
+              <button
+                type="button"
+                className="primary-btn"
+                onClick={confirmImportMechs}
+                disabled={selectedImportIds.length === 0}
+              >
+                Aceptar ({selectedImportIds.length})
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {selectedAbility && (
         <div className="ability-modal-overlay" onClick={() => setSelectedAbility(null)}>

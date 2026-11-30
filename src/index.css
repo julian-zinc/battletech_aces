@@ -109,8 +109,14 @@ header {
   box-shadow: 0 0 15px rgba(245, 158, 11, 0.3);
 }
 
-/* Hex Toggle */
-.hex-toggle {
+/* Header Toggles */
+.header-toggles {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.header-toggle {
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
@@ -123,7 +129,7 @@ header {
   transition: all 0.2s ease;
 }
 
-.hex-toggle input {
+.header-toggle input {
   position: absolute;
   opacity: 0;
   width: 0;
@@ -131,7 +137,7 @@ header {
   pointer-events: none;
 }
 
-.hex-toggle-track {
+.header-toggle-track {
   position: relative;
   width: 34px;
   height: 18px;
@@ -141,7 +147,7 @@ header {
   flex-shrink: 0;
 }
 
-.hex-toggle-thumb {
+.header-toggle-thumb {
   position: absolute;
   top: 2px;
   left: 2px;
@@ -152,28 +158,28 @@ header {
   transition: transform 0.2s ease;
 }
 
-.hex-toggle.active {
+.header-toggle.active {
   border-color: rgba(245, 158, 11, 0.6);
   background: rgba(245, 158, 11, 0.12);
 }
 
-.hex-toggle.active .hex-toggle-track {
+.header-toggle.active .header-toggle-track {
   background: var(--primary);
 }
 
-.hex-toggle.active .hex-toggle-thumb {
+.header-toggle.active .header-toggle-thumb {
   transform: translateX(16px);
   background: #000;
 }
 
-.hex-toggle-label {
+.header-toggle-label {
   font-size: 0.85rem;
   font-weight: 700;
   letter-spacing: 0.04em;
   color: var(--text-muted);
 }
 
-.hex-toggle.active .hex-toggle-label {
+.header-toggle.active .header-toggle-label {
   color: var(--primary);
 }
 
@@ -243,6 +249,19 @@ header {
 .add-mech-form button:hover {
   background: var(--primary-hover);
   transform: translateY(-2px);
+}
+
+.add-from-btn {
+  background: rgba(56, 189, 248, 0.15) !important;
+  color: var(--accent) !important;
+  border: 1px solid rgba(56, 189, 248, 0.35) !important;
+  box-shadow: 0 4px 15px rgba(56, 189, 248, 0.15) !important;
+}
+
+.add-from-btn:hover {
+  background: rgba(56, 189, 248, 0.28) !important;
+  border-color: var(--accent) !important;
+  box-shadow: 0 4px 15px rgba(56, 189, 248, 0.3) !important;
 }
 
 .delete-all-btn {
@@ -336,6 +355,10 @@ main {
   grid-template-columns: 1fr;
   display: block !important;
   padding: 0;
+}
+
+.no-commander-main {
+  grid-template-columns: 1fr;
 }
 
 .campaign-container {
@@ -1707,6 +1730,125 @@ main {
 .btn-danger:hover {
   background: #ef4444;
   color: white;
+}
+
+.modal-actions button:disabled,
+.import-load-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+  transform: none !important;
+}
+
+.import-modal-content {
+  max-width: 520px;
+}
+
+.import-modal-top {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.75rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--glass-border);
+}
+
+.import-modal-top input {
+  width: 100%;
+  height: 38px;
+}
+
+.import-load-btn {
+  height: 38px;
+  padding: 0 1.25rem;
+  flex-shrink: 0;
+}
+
+.import-error-text {
+  color: #f87171;
+  font-size: 0.85rem;
+  margin-top: 0.75rem;
+  text-align: center;
+}
+
+.import-modal-bottom {
+  margin-top: 1rem;
+  min-height: 120px;
+}
+
+.import-list-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 0.65rem;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.import-select-all-btn {
+  background: transparent;
+  border: none;
+  color: var(--accent);
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 0.15rem 0.35rem;
+}
+
+.import-select-all-btn:hover {
+  text-decoration: underline;
+}
+
+.import-mech-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  max-height: 280px;
+  overflow-y: auto;
+  padding-right: 0.25rem;
+}
+
+.import-mech-item {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.65rem 0.85rem;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--glass-border);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.import-mech-item:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.import-mech-item.selected {
+  background: rgba(245, 158, 11, 0.12);
+  border-color: rgba(245, 158, 11, 0.6);
+}
+
+.import-mech-item input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--primary);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.import-mech-name {
+  flex: 1;
+  font-weight: 600;
+  font-size: 0.9rem;
+  color: var(--text-main);
+}
+
+.import-mech-pv {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--primary);
 }
 
 .add-mech-campaign {
