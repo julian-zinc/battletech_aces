@@ -537,10 +537,47 @@ main {
   margin: 0;
 }
 
+.mech-meta-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin-top: 0.15rem;
+}
+
 .mech-type {
   color: var(--text-muted);
   font-size: 0.8rem;
   text-transform: uppercase;
+}
+
+.mech-skill-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.mech-skill-group label {
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.mech-skill-input {
+  width: 46px;
+  padding: 0.12rem 0.35rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-align: center;
+  border-radius: 6px;
+  border: 1px solid var(--glass-border);
+  background: rgba(15, 23, 42, 0.75);
+  color: var(--text-main);
+}
+
+.mech-skill-input:focus {
+  border-color: var(--primary);
 }
 
 .mech-actions {

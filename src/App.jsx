@@ -724,6 +724,7 @@ function App() {
         ? 0
         : (/^\d+$/.test(String(spec.tmm)) ? parseInt(spec.tmm, 10) : spec.tmm),
       size: sizeVal,
+      skill: spec.skill !== undefined ? String(spec.skill) : '4',
       damage: spec.damage ? { ...spec.damage } : { S: '0', M: '0', L: '0' },
       armor: { current: maxArmor, max: maxArmor },
       structure: { current: maxStructure, max: maxStructure },
@@ -926,7 +927,8 @@ function App() {
           armor: updated.armor,
           structure: updated.structure,
           criticalHits: updated.criticalHits,
-          customName: updated.customName
+          customName: updated.customName,
+          skill: updated.skill
         }
       }));
     } else {
@@ -946,6 +948,12 @@ function App() {
       const draftName = getMechRawDisplayName(draftMech);
       if (baseName !== draftName) {
         diffs.push(`Nombre: ${baseName} → ${draftName}`);
+      }
+
+      const baseSkill = getMechSkill(baseMech);
+      const draftSkill = getMechSkill(draftMech);
+      if (baseSkill !== draftSkill) {
+        diffs.push(`Skill: ${baseSkill} → ${draftSkill}`);
       }
 
       const baseArmor = getMechVital(baseMech, 'armor');
@@ -1004,6 +1012,31 @@ function App() {
     setDamageDrafts({});
     cancelEditMechName();
   };
+
+  const getMechSkill = (mech) => (
+    mech?.skill !== undefined && mech?.skill !== null ? String(mech.skill) : '4'
+  );
+
+  const updateMechSkill = (id, value) => {
+    applyMechEdit(id, m => ({ ...m, skill: value }));
+  };
+
+  const renderTypeAndSkillRow = (mech) => (
+    <div className="mech-meta-row">
+      <span className="mech-type">{mech.type}</span>
+      <div className="mech-skill-group">
+        <label htmlFor={`skill-${mech.id}`}>Skill</label>
+        <input
+          id={`skill-${mech.id}`}
+          type="text"
+          value={getMechSkill(mech)}
+          onChange={(e) => updateMechSkill(mech.id, e.target.value)}
+          className="mech-skill-input"
+          autoComplete="off"
+        />
+      </div>
+    </div>
+  );
 
   const startEditMechName = (mech) => {
     setEditingMechId(mech.id);
@@ -2556,7 +2589,7 @@ function App() {
                           <>
                             <div className="mech-header">
                               <h2><MechDisplayName mech={activeMech} /></h2>
-                              <span className="mech-type">{activeMech.type}</span>
+                              {renderTypeAndSkillRow(activeMech)}
                               <div className="principal-stats">
                                 <div className="stats-controls-row">
                                   {renderHeatBadge(activeMech, currentPhase === 'combate')}
@@ -2786,7 +2819,7 @@ function App() {
                             </div>
                             {isMaintenanceLike && (
                               <>
-                                <span className="mech-type">{viewMech.type}</span>
+                                {renderTypeAndSkillRow(viewMech)}
                                 <div className="grid-stats">
                                   <div className="stats-controls-row">
                                     {renderHeatBadge(viewMech, true)}
