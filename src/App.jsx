@@ -227,6 +227,7 @@ function App() {
   const [importCampaignError, setImportCampaignError] = useState('');
   const [importHasLoaded, setImportHasLoaded] = useState(false);
   const [importBudget, setImportBudget] = useState('');
+  const [importSortMode, setImportSortMode] = useState('pv');
   const [editingCampaignMechId, setEditingCampaignMechId] = useState(null);
   const [editingCampaignMechPV, setEditingCampaignMechPV] = useState('');
   const [damageDrafts, setDamageDrafts] = useState(() => {
@@ -3003,8 +3004,11 @@ function App() {
           .sort((a, b) => {
             const pvA = parseInt(a.cm.pv, 10) || 0;
             const pvB = parseInt(b.cm.pv, 10) || 0;
-            if (pvA !== pvB) return pvA - pvB;
-            return (a.cm.name || '').localeCompare(b.cm.name || '', 'es', { sensitivity: 'base' });
+            const nameCmp = (a.cm.name || '').localeCompare(b.cm.name || '', 'es', { sensitivity: 'base' });
+            if (importSortMode === 'name') {
+              return nameCmp !== 0 ? nameCmp : pvA - pvB;
+            }
+            return pvA !== pvB ? pvA - pvB : nameCmp;
           });
         const selectedImportMechs = selectedImportIds
           .map(key => importEntries.find(e => e.itemKey === key))
@@ -3083,6 +3087,22 @@ function App() {
                       Mechs de la campaña ({selectedImportIds.length}/{importEntries.length} seleccionados)
                     </span>
                     <div className="import-header-actions">
+                      <button
+                        type="button"
+                        className="import-sort-toggle"
+                        onClick={() => setImportSortMode(prev => (prev === 'pv' ? 'name' : 'pv'))}
+                        title={
+                          importSortMode === 'pv'
+                            ? 'Ordenado por PV (pulsar para ordenar alfabéticamente)'
+                            : 'Ordenado alfabéticamente (pulsar para ordenar por PV)'
+                        }
+                        aria-label="Cambiar orden entre PV y alfabético"
+                        aria-pressed={importSortMode === 'name'}
+                      >
+                        <span className="import-sort-label">Orden:</span>
+                        <span className={`import-sort-option ${importSortMode === 'pv' ? 'active' : ''}`}>PV</span>
+                        <span className={`import-sort-option ${importSortMode === 'name' ? 'active' : ''}`}>A-Z</span>
+                      </button>
                       {selectedImportIds.length < importEntries.length && (
                         <button
                           type="button"

@@ -1981,7 +1981,47 @@ main {
 .import-header-actions {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 0.75rem;
+}
+
+.import-sort-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.2rem 0.3rem 0.2rem 0.55rem;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.45);
+  border: 1px solid var(--glass-border);
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  transition: border-color 0.2s ease, background 0.2s ease;
+}
+
+.import-sort-toggle:hover {
+  border-color: rgba(245, 158, 11, 0.5);
+}
+
+.import-sort-label {
+  margin-right: 0.15rem;
+  color: var(--text-muted);
+}
+
+.import-sort-option {
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+  color: var(--text-muted);
+  transition: background 0.2s ease, color 0.2s ease;
+}
+
+.import-sort-option.active {
+  background: var(--primary);
+  color: #000;
 }
 
 .import-select-all-btn {
