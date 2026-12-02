@@ -850,6 +850,52 @@ function App() {
     );
   };
 
+  const buildCampaignMechData = (cm) => {
+    const found = mechsDB.find(m => m.name === cm.name);
+    const moveVal = found?.move || '';
+    const parsedArmor = parseInt(found?.armor, 10);
+    const maxArmor = Number.isNaN(parsedArmor) ? 0 : Math.max(0, parsedArmor);
+    const parsedStructure = parseInt(found?.structure, 10);
+    const maxStructure = Number.isNaN(parsedStructure) ? 0 : Math.max(0, parsedStructure);
+    const parsedSize = parseInt(found?.size, 10);
+    const sizeVal = Number.isNaN(parsedSize) ? 0 : Math.max(0, parsedSize);
+    const typeVal = resolveMechTypeFromDB(found);
+    const tmmVal = calculateTMM(moveVal);
+    const dmgVal = found?.damage || { S: '0', M: '0', L: '0' };
+    const abilitiesVal = found?.abilities || '';
+
+    return {
+      mechImg: found?.imagelink || null,
+      spec: {
+        name: cm.name,
+        type: typeVal,
+        ov: found?.overheat || 0,
+        move: moveVal,
+        tmm: tmmVal,
+        size: sizeVal,
+        damage: dmgVal,
+        armor: maxArmor,
+        structure: maxStructure,
+        abilities: abilitiesVal
+      },
+      previewMech: {
+        id: cm.id ?? cm.name,
+        name: cm.name,
+        baseName: cm.name,
+        type: typeVal,
+        ov: found?.overheat || 0,
+        heat: 0,
+        move: moveVal,
+        tmm: tmmVal,
+        size: sizeVal,
+        damage: dmgVal,
+        armor: { current: maxArmor, max: maxArmor },
+        structure: { current: maxStructure, max: maxStructure },
+        abilities: abilitiesVal
+      }
+    };
+  };
+
   const confirmImportMechs = () => {
     if (selectedImportIds.length === 0) return;
 
@@ -858,20 +904,8 @@ function App() {
       const itemKey = cm.id ?? `idx-${idx}`;
       if (!selectedImportIds.includes(itemKey)) return;
 
-      const found = mechsDB.find(m => m.name === cm.name);
-      const moveVal = found?.move || '';
-      updatedMechs = appendMechToRoster(updatedMechs, {
-        name: cm.name,
-        type: resolveMechTypeFromDB(found),
-        ov: found?.overheat || 0,
-        move: moveVal,
-        tmm: calculateTMM(moveVal),
-        size: found?.size ?? 0,
-        damage: found?.damage || { S: '0', M: '0', L: '0' },
-        armor: found?.armor ?? 0,
-        structure: found?.structure ?? 0,
-        abilities: found?.abilities || ''
-      }, idx);
+      const { spec } = buildCampaignMechData(cm);
+      updatedMechs = appendMechToRoster(updatedMechs, spec, idx);
     });
 
     setMechs(updatedMechs);
@@ -2960,11 +2994,18 @@ function App() {
       )}
 
       {isImportModalOpen && (() => {
-        const importEntries = importCampaignMechs.map((cm, idx) => ({
-          cm,
-          itemKey: cm.id ?? `idx-${idx}`
-        }));
-        const availableImportMechs = importEntries.filter(e => !selectedImportIds.includes(e.itemKey));
+        const importEntries = importCampaignMechs
+          .map((cm, idx) => ({
+            cm,
+            itemKey: cm.id ?? `idx-${idx}`,
+            ...buildCampaignMechData(cm)
+          }))
+          .sort((a, b) => {
+            const pvA = parseInt(a.cm.pv, 10) || 0;
+            const pvB = parseInt(b.cm.pv, 10) || 0;
+            if (pvA !== pvB) return pvA - pvB;
+            return (a.cm.name || '').localeCompare(b.cm.name || '', 'es', { sensitivity: 'base' });
+          });
         const selectedImportMechs = selectedImportIds
           .map(key => importEntries.find(e => e.itemKey === key))
           .filter(Boolean);
@@ -3036,11 +3077,13 @@ function App() {
               ) : importCampaignMechs.length === 0 ? (
                 <p className="empty-text">Esta campaña no tiene mechs registrados.</p>
               ) : (
-                <div className="import-columns">
-                  <div className="import-column">
-                    <div className="import-list-header">
-                      <span>Mechs disponibles ({availableImportMechs.length})</span>
-                      {availableImportMechs.length > 0 && (
+                <>
+                  <div className="import-list-header">
+                    <span>
+                      Mechs de la campaña ({selectedImportIds.length}/{importEntries.length} seleccionados)
+                    </span>
+                    <div className="import-header-actions">
+                      {selectedImportIds.length < importEntries.length && (
                         <button
                           type="button"
                           className="import-select-all-btn"
@@ -3049,31 +3092,7 @@ function App() {
                           Añadir todos
                         </button>
                       )}
-                    </div>
-                    <div className="import-mech-list">
-                      {availableImportMechs.length === 0 ? (
-                        <p className="empty-text">Todos seleccionados</p>
-                      ) : (
-                        availableImportMechs.map(({ cm, itemKey }) => (
-                          <button
-                            key={itemKey}
-                            type="button"
-                            className="import-mech-item"
-                            onClick={() => toggleImportSelection(itemKey)}
-                            title="Pulsar para añadir"
-                          >
-                            <span className="import-mech-name">{cm.name}</span>
-                            <span className="import-mech-pv">{cm.pv} PV</span>
-                          </button>
-                        ))
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="import-column">
-                    <div className="import-list-header">
-                      <span>Mechs añadidos ({selectedImportMechs.length})</span>
-                      {selectedImportMechs.length > 0 && (
+                      {selectedImportIds.length > 0 && (
                         <button
                           type="button"
                           className="import-select-all-btn"
@@ -3083,26 +3102,66 @@ function App() {
                         </button>
                       )}
                     </div>
-                    <div className="import-mech-list">
-                      {selectedImportMechs.length === 0 ? (
-                        <p className="empty-text">Pulsa un mech para añadirlo</p>
-                      ) : (
-                        selectedImportMechs.map(({ cm, itemKey }) => (
-                          <button
-                            key={itemKey}
-                            type="button"
-                            className="import-mech-item selected"
-                            onClick={() => toggleImportSelection(itemKey)}
-                            title="Pulsar para quitar"
-                          >
-                            <span className="import-mech-name">{cm.name}</span>
-                            <span className="import-mech-pv">{cm.pv} PV</span>
-                          </button>
-                        ))
-                      )}
-                    </div>
                   </div>
-                </div>
+                  <div className="import-cards-grid">
+                    {importEntries.map(({ cm, itemKey, mechImg, previewMech }) => {
+                      const isSelected = selectedImportIds.includes(itemKey);
+                      return (
+                        <div
+                          key={itemKey}
+                          role="button"
+                          tabIndex={0}
+                          aria-pressed={isSelected}
+                          className={`mech-card-view mantenimiento import-mech-card ${isSelected ? 'selected' : ''}`}
+                          onClick={() => toggleImportSelection(itemKey)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              toggleImportSelection(itemKey);
+                            }
+                          }}
+                          title={isSelected ? 'Pulsar para quitar' : 'Pulsar para añadir'}
+                        >
+                          {mechImg && (
+                            <img
+                              src={mechImg}
+                              alt=""
+                              aria-hidden="true"
+                              className="mech-bg-image"
+                            />
+                          )}
+                          <div className="mech-header">
+                            <div className="mech-info">
+                              <div className="mech-title-row">
+                                <h2>{cm.name}</h2>
+                                <div className="import-card-badges">
+                                  <span className="import-mech-pv">{cm.pv} PV</span>
+                                  <span
+                                    className={`import-select-badge ${isSelected ? 'selected' : ''}`}
+                                    aria-hidden="true"
+                                  >
+                                    {isSelected ? <Check size={14} /> : <Plus size={14} />}
+                                  </span>
+                                </div>
+                              </div>
+                              <div className="mech-meta-row">
+                                <span className="mech-type">{previewMech.type}</span>
+                              </div>
+                              <div className="grid-stats">
+                                <div className="import-stats-row">
+                                  {renderVitalBadge(previewMech, 'armor', 'A', 'Armadura (Actual / Máxima)', false)}
+                                  {renderVitalBadge(previewMech, 'structure', 'S', 'Estructura (Actual / Máxima)', false)}
+                                  {renderCoreStats(previewMech)}
+                                </div>
+                              </div>
+                              {renderAbilities(previewMech)}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </>
               )}
             </div>
 
